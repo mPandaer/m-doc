@@ -4,18 +4,19 @@ import type { BoardSummary } from '../../../../shared/types';
 import { WhiteboardNodeView } from '../WhiteboardNodeView';
 
 export interface WhiteboardOptions {
-  /**
-   * Board metadata from the owning document (`DocNode.boards`), keyed by board
-   * id. Names live there, never in the node attrs, so a rename in another place
-   * stays consistent.
-   */
-  boardNames: Record<string, BoardSummary>;
   onOpenBoard: (boardId: string) => void;
   onRenameBoard: (boardId: string, name: string) => void | Promise<void>;
   onDeleteBoard: (boardId: string) => void | Promise<void>;
 }
 
 export interface WhiteboardStorage {
+  /**
+   * Board metadata from the owning document (`DocNode.boards`), keyed by board
+   * id. Names live there, never in the node attrs, so a rename in another place
+   * stays consistent. Kept in storage rather than options because Tiptap 3's
+   * `extension.options` getter returns a fresh object on every read.
+   */
+  boardNames: Record<string, BoardSummary>;
   /** Bumped when `boardNames` changes so node views re-render. */
   version: number;
 }
@@ -39,7 +40,6 @@ export const Whiteboard = Node.create<WhiteboardOptions, WhiteboardStorage>({
 
   addOptions() {
     return {
-      boardNames: {},
       onOpenBoard: () => {},
       onRenameBoard: () => {},
       onDeleteBoard: () => {},
@@ -47,7 +47,7 @@ export const Whiteboard = Node.create<WhiteboardOptions, WhiteboardStorage>({
   },
 
   addStorage() {
-    return { version: 0 };
+    return { boardNames: {}, version: 0 };
   },
 
   addAttributes() {

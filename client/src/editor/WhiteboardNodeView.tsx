@@ -28,7 +28,7 @@ export function WhiteboardNodeView(props: NodeViewProps) {
   }
 
   const options = readOptions(props);
-  const board = options.boardNames[boardId];
+  const board = editor.storage.whiteboard?.boardNames?.[boardId];
 
   return (
     <NodeViewWrapper className="whiteboard-node" data-drag-handle>

@@ -5,7 +5,7 @@ import type { BoardSummary, TiptapDoc, TiptapNode } from '../../../shared/types'
 import { api } from '../api/client';
 import { editorExtensions } from './extensions';
 import { createSlashExtension, setAssetUploader } from './extensions/slash';
-import { Whiteboard, type WhiteboardOptions } from './extensions/whiteboard';
+import { Whiteboard } from './extensions/whiteboard';
 import {
   applyCopiedReferences,
   collectHtmlReferenceIds,
@@ -121,7 +121,6 @@ export function Editor({
     () => [
       ...editorExtensions,
       Whiteboard.configure({
-        boardNames: {},
         onOpenBoard: (boardId: string) => onOpenBoardRef.current?.(boardId),
         onRenameBoard: (boardId: string, name: string) =>
           onRenameBoardRef.current?.(boardId, name),
@@ -219,15 +218,15 @@ export function Editor({
   }, [editor, nodeId]);
 
   // Board metadata lives on the page, so a rename or a refreshed thumbnail has
-  // to reach the already-mounted node views.
+  // to reach the already-mounted node views. Tiptap 3's `extension.options`
+  // getter returns a fresh object per read, so the mutable map lives in editor
+  // storage; `version` tells subscribed node views to re-render.
   useEffect(() => {
     if (!editor) return;
-    const extension = editor.extensionManager.extensions.find((item) => item.name === 'whiteboard');
-    if (extension) {
-      (extension.options as WhiteboardOptions).boardNames = boardNames;
-    }
     const storage = editor.storage.whiteboard;
-    if (storage) storage.version += 1;
+    if (!storage) return;
+    storage.boardNames = boardNames;
+    storage.version += 1;
     editor.view.dispatch(editor.state.tr.setMeta('whiteboard:boards', true));
   }, [editor, boardNames]);
 
