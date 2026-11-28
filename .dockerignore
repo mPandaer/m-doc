@@ -1,0 +1,11 @@
+node_modules
+data
+.git
+dist
+e2e/.data
+test-results
+playwright-report
+*.log
+.env
+.superpowers
+.worktrees

@@ -1,0 +1,23 @@
+services:
+  m-doc:
+    build: .
+    image: m-doc:latest
+    ports:
+      - "8080:8080"
+    environment:
+      APP_PASSWORD: ${APP_PASSWORD:?set APP_PASSWORD in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      DATA_DIR: /data
+      HOST: 0.0.0.0
+      PORT: 8080
+    user: "1000:1000"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    # Give the SIGTERM handler time to close connections and checkpoint the WAL.
+    stop_grace_period: 15s
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
