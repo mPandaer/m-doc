@@ -19,6 +19,23 @@ export interface TiptapNode {
 
 export type TiptapDoc = TiptapNode;
 
+export interface BoardSummary {
+  id: string;
+  name: string;
+  updatedAt: number;
+}
+
+export interface DocNode {
+  id: string;
+  parentId: string | null;
+  kind: NodeKind;
+  title: string;
+  content: TiptapDoc | null;
+  schemaVersion: number;
+  updatedAt: number;
+  boards: BoardSummary[];
+}
+
 export interface ApiErrorBody {
   error: {
     code: string;

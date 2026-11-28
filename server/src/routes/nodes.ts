@@ -1,17 +1,21 @@
 import type Database from 'better-sqlite3';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import type { TreeNode } from '../../../shared/types';
+import type { DocNode, TiptapDoc, TreeNode } from '../../../shared/types';
 import {
   createNode,
   deleteNode,
+  getBoardSummaries,
+  getDocContent,
   getNodeRow,
   getNodeTree,
   getTree,
   isDescendant,
+  saveDocContent,
   searchNodes,
   toTreeNode,
   updateNode,
+  type NodeRow,
 } from '../db/nodes';
 
 const DEFAULT_TITLE = '未命名';
@@ -27,6 +31,11 @@ const patchSchema = z.object({
   title: z.string().optional(),
   parentId: z.string().min(1).nullable().optional(),
   sortOrder: z.number().int().optional(),
+});
+
+const contentSchema = z.object({
+  content: z.record(z.string(), z.unknown()),
+  baseUpdatedAt: z.number().optional(),
 });
 
 function errorBody(code: string, message: string) {
@@ -61,6 +70,28 @@ function invalidParent(
   return null;
 }
 
+function toDocNode(db: Database.Database, node: NodeRow): DocNode {
+  const base = {
+    id: node.id,
+    parentId: node.parent_id,
+    kind: node.kind,
+    title: node.title,
+    boards: getBoardSummaries(db, node.id),
+  };
+
+  if (node.kind === 'folder') {
+    return { ...base, content: null, schemaVersion: 0, updatedAt: node.updated_at };
+  }
+
+  const doc = getDocContent(db, node.id);
+  return {
+    ...base,
+    content: doc ? (JSON.parse(doc.content) as TiptapDoc) : null,
+    schemaVersion: doc?.schema_version ?? 0,
+    updatedAt: doc?.updated_at ?? node.updated_at,
+  };
+}
+
 export const nodeRoutes: FastifyPluginAsync = async (app) => {
   app.get('/api/tree', async () => getTree(app.db));
 
@@ -90,6 +121,48 @@ export const nodeRoutes: FastifyPluginAsync = async (app) => {
     const node = createNode(app.db, { parentId, kind, title, now: Date.now() });
     return getNodeTree(app.db, node.id) ?? toTreeNode(node);
   });
+
+  app.get<{ Params: { id: string } }>('/api/nodes/:id', async (req, reply) => {
+    const node = getNodeRow(app.db, req.params.id);
+    if (!node) {
+      return reply.code(404).send(errorBody('NOT_FOUND', '文档不存在'));
+    }
+    return toDocNode(app.db, node);
+  });
+
+  app.put<{ Params: { id: string } }>(
+    '/api/nodes/:id/content',
+    async (req, reply) => {
+      const node = getNodeRow(app.db, req.params.id);
+      if (!node) {
+        return reply.code(404).send(errorBody('NOT_FOUND', '文档不存在'));
+      }
+      if (node.kind === 'folder') {
+        return reply.code(400).send(errorBody('INVALID_KIND', '文件夹不能保存内容'));
+      }
+
+      const parsed = contentSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send(errorBody('INVALID_BODY', '请求参数无效'));
+      }
+
+      const { content, baseUpdatedAt } = parsed.data;
+      const currentUpdatedAt = getDocContent(app.db, node.id)?.updated_at ?? node.created_at;
+      if (baseUpdatedAt !== undefined && baseUpdatedAt !== currentUpdatedAt) {
+        return reply.code(409).send({
+          error: {
+            code: 'CONFLICT',
+            message: '另一个标签页已更新',
+            currentUpdatedAt,
+          },
+        });
+      }
+
+      const now = Date.now();
+      saveDocContent(app.db, node.id, JSON.stringify(content), now);
+      return { updatedAt: now };
+    }
+  );
 
   app.patch<{ Params: { id: string } }>('/api/nodes/:id', async (req, reply) => {
     const existing = getNodeRow(app.db, req.params.id);

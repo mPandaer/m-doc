@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import type { NodeKind, TreeNode } from '../../../shared/types';
+import type { BoardSummary, NodeKind, TreeNode } from '../../../shared/types';
 
 export interface NodeRow {
   id: string;
@@ -25,8 +25,54 @@ export interface UpdateNodeInput {
   sortOrder?: number;
 }
 
+export interface DocContentRow {
+  node_id: string;
+  content: string;
+  schema_version: number;
+  updated_at: number;
+}
+
 export function getNodeRow(db: Database.Database, id: string): NodeRow | undefined {
   return db.prepare('select * from nodes where id = ?').get(id) as NodeRow | undefined;
+}
+
+export function getDocContent(
+  db: Database.Database,
+  nodeId: string
+): DocContentRow | undefined {
+  return db
+    .prepare('select * from doc_contents where node_id = ?')
+    .get(nodeId) as DocContentRow | undefined;
+}
+
+export function getBoardSummaries(db: Database.Database, nodeId: string): BoardSummary[] {
+  const rows = db
+    .prepare(
+      `select id, name, updated_at from boards
+       where node_id = ?
+       order by created_at, id`
+    )
+    .all(nodeId) as Array<{ id: string; name: string; updated_at: number }>;
+  return rows.map((row) => ({ id: row.id, name: row.name, updatedAt: row.updated_at }));
+}
+
+export function saveDocContent(
+  db: Database.Database,
+  nodeId: string,
+  content: string,
+  now: number
+): void {
+  db.transaction(() => {
+    db.prepare(
+      `insert into doc_contents (node_id, content, schema_version, updated_at)
+       values (?, ?, 1, ?)
+       on conflict(node_id) do update set
+         content = excluded.content,
+         schema_version = excluded.schema_version,
+         updated_at = excluded.updated_at`
+    ).run(nodeId, content, now);
+    db.prepare('update nodes set updated_at = ? where id = ?').run(now, nodeId);
+  })();
 }
 
 export function toTreeNode(row: NodeRow): TreeNode {
