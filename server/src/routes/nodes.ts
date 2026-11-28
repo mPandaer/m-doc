@@ -88,7 +88,9 @@ function toDocNode(db: Database.Database, node: NodeRow): DocNode {
     ...base,
     content: doc ? (JSON.parse(doc.content) as TiptapDoc) : null,
     schemaVersion: doc?.schema_version ?? 0,
-    updatedAt: doc?.updated_at ?? node.updated_at,
+    // Before the first content save the version baseline is the node's creation
+    // time, matching the conflict check; renames must not shift it.
+    updatedAt: doc?.updated_at ?? node.created_at,
   };
 }
 

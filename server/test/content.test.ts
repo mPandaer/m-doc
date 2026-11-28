@@ -138,6 +138,35 @@ describe('content', () => {
     });
   });
 
+  it('keeps the no-content baseline stable across a rename', async () => {
+    const patched = await app.inject({
+      method: 'PATCH',
+      url: '/api/nodes/doc1',
+      payload: { title: '改名' },
+      cookies: auth,
+    });
+    expect(patched.statusCode).toBe(200);
+
+    const read = await app.inject({ url: '/api/nodes/doc1', cookies: auth });
+    expect(read.json().updatedAt).toBe(1);
+
+    const first = await app.inject({
+      method: 'PUT',
+      url: '/api/nodes/doc1/content',
+      payload: { content: body, baseUpdatedAt: read.json().updatedAt },
+      cookies: auth,
+    });
+    expect(first.statusCode).toBe(200);
+
+    const second = await app.inject({
+      method: 'PUT',
+      url: '/api/nodes/doc1/content',
+      payload: { content: body, baseUpdatedAt: first.json().updatedAt },
+      cookies: auth,
+    });
+    expect(second.statusCode).toBe(200);
+  });
+
   it('rejects content writes to folders', async () => {
     const res = await app.inject({
       method: 'PUT',
