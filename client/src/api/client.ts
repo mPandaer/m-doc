@@ -1,4 +1,4 @@
-import type { DocNode, NodeKind, TiptapDoc, TreeNode } from '../../../shared/types';
+import type { ApiErrorBody, DocNode, NodeKind, TiptapDoc, TreeNode } from '../../../shared/types';
 import { gzipJson } from '../lib/gzip';
 
 export class ApiError extends Error {
@@ -6,6 +6,8 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /** The server's `{ error }` payload, when it sent one. */
+    public detail?: ApiErrorBody,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -29,7 +31,12 @@ async function request<T>(
   }
   if (!res.ok) {
     const body = await res.json().catch(() => null);
-    throw new ApiError(res.status, body?.error?.code ?? 'ERROR', body?.error?.message ?? '请求失败');
+    throw new ApiError(
+      res.status,
+      body?.error?.code ?? 'ERROR',
+      body?.error?.message ?? '请求失败',
+      body ?? undefined,
+    );
   }
   return res.status === 204 ? (undefined as T) : res.json();
 }
@@ -65,7 +72,22 @@ export const api = {
     }),
   deleteNode: (id: string) => request<void>(`/api/nodes/${id}`, { method: 'DELETE' }),
   getNode: (id: string) => request<DocNode>(`/api/nodes/${id}`),
-  saveContent: async (id: string, content: TiptapDoc, baseUpdatedAt: number) => {
+  saveContent: async (
+    id: string,
+    content: TiptapDoc,
+    baseUpdatedAt: number,
+    { keepalive = false }: { keepalive?: boolean } = {},
+  ) => {
+    if (keepalive) {
+      // Used by the unload flush. Skip gzip so `fetch` starts synchronously
+      // inside the `beforeunload` handler and survives the page teardown.
+      return request<{ updatedAt: number }>(`/api/nodes/${id}/content`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content, baseUpdatedAt }),
+        keepalive: true,
+      });
+    }
     const { body, headers } = await gzipJson({ content, baseUpdatedAt });
     return request<{ updatedAt: number }>(`/api/nodes/${id}/content`, {
       method: 'PUT',

@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+import { it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { useAutosave } from '../src/editor/useAutosave';
+import { ApiError } from '../src/api/client';
+import type { TiptapDoc } from '../../shared/types';
+
+const doc = { type: 'doc', content: [] } as TiptapDoc;
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+it('debounces saves and reports saved', async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  const { result } = renderHook(() => useAutosave(save, { delay: 800 }));
+  act(() => result.current.schedule(doc));
+  expect(result.current.status).toBe('saving');
+  await act(async () => { await vi.advanceTimersByTimeAsync(799); });
+  expect(save).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(save).toHaveBeenCalledWith(doc);
+  expect(result.current.status).toBe('saved');
+});
+
+it('surfaces a conflict status', async () => {
+  const save = vi.fn().mockRejectedValue(new ApiError(409, 'CONFLICT', '冲突'));
+  const { result } = renderHook(() => useAutosave(save, { delay: 1 }));
+  act(() => result.current.schedule(doc));
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(result.current.status).toBe('conflict');
+});
+
+it('retries a failed save before reporting an error', async () => {
+  const save = vi.fn()
+    .mockRejectedValueOnce(new Error('network'))
+    .mockResolvedValueOnce(undefined);
+  const { result } = renderHook(() => useAutosave(save, { delay: 1, retries: 1 }));
+  act(() => result.current.schedule(doc));
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(result.current.status).toBe('saved');
+});
+
+it('reports an error after exhausting retries', async () => {
+  const save = vi.fn().mockRejectedValue(new Error('network'));
+  const { result } = renderHook(() => useAutosave(save, { delay: 1, retries: 1 }));
+  act(() => result.current.schedule(doc));
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(result.current.status).toBe('error');
+});
+
+it('flush saves the latest document immediately and cancels the debounce', async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  const { result } = renderHook(() => useAutosave(save, { delay: 800 }));
+  const first: TiptapDoc = { type: 'doc', content: [{ type: 'paragraph' }] };
+  const second: TiptapDoc = {
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'hi' }] }],
+  };
+  act(() => result.current.schedule(first));
+  act(() => result.current.schedule(second));
+
+  await act(async () => {
+    await result.current.flush();
+  });
+
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save).toHaveBeenCalledWith(second);
+  expect(result.current.status).toBe('saved');
+});
