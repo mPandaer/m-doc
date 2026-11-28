@@ -4,6 +4,11 @@ import { ApiError } from '../api/client';
 
 export type AutosaveStatus = 'idle' | 'saving' | 'saved' | 'error' | 'conflict';
 
+export interface SaveOptions {
+  /** Use `fetch` keepalive so the request survives a page unload. */
+  keepalive?: boolean;
+}
+
 export interface AutosaveOptions {
   /** Debounce window in milliseconds. Defaults to 800. */
   delay?: number;
@@ -17,6 +22,11 @@ export interface AutosaveState {
   schedule(doc: TiptapDoc): void;
   /** Save the latest document immediately, cancelling the debounce. */
   flush(): Promise<void>;
+  /**
+   * Start a best-effort keepalive save immediately, without waiting behind an
+   * in-flight save. For `beforeunload` only.
+   */
+  flushKeepalive(): void;
   /** Clear any pending save and return to `idle`. */
   reset(): void;
 }
@@ -29,11 +39,14 @@ const RETRY_BASE_MS = 1000;
 /**
  * Debounced autosave with retry and conflict handling.
  *
+ * Saves are serialized: a save that fires while another is in flight waits for
+ * it to settle, so consecutive PUTs never share a stale `baseUpdatedAt`.
+ *
  * A 409 from `save` stops retrying and reports `conflict`; any other failure is
  * retried with exponential backoff before reporting `error`.
  */
 export function useAutosave(
-  save: (doc: TiptapDoc) => Promise<void>,
+  save: (doc: TiptapDoc, options?: SaveOptions) => Promise<void>,
   options: AutosaveOptions = {},
 ): AutosaveState {
   const [status, setStatus] = useState<AutosaveStatus>('idle');
@@ -49,9 +62,10 @@ export function useAutosave(
   /** True while the latest scheduled document has not been saved successfully. */
   const pendingRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const inflightRef = useRef<Promise<void> | null>(null);
+  /** Tail of the save queue; every save chains behind the previous one. */
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
   /**
-   * Bumped whenever a newer document supersedes an in-flight save, so a stale
+   * Bumped whenever a newer document supersedes a queued save, so a stale
    * result cannot overwrite the status of newer work.
    */
   const versionRef = useRef(0);
@@ -76,7 +90,12 @@ export function useAutosave(
   }, []);
 
   const run = useCallback((attempt: number, version: number): Promise<void> => {
+    const previous = queueRef.current;
     const promise = (async () => {
+      await previous.catch(() => undefined);
+      // Superseded while queued: newer work owns the save.
+      if (!mountedRef.current || version !== versionRef.current) return;
+
       const doc = docRef.current;
       if (doc === null) return;
 
@@ -104,10 +123,7 @@ export function useAutosave(
       }
     })();
 
-    inflightRef.current = promise;
-    void promise.finally(() => {
-      if (inflightRef.current === promise) inflightRef.current = null;
-    });
+    queueRef.current = promise.catch(() => undefined);
     return promise;
   }, []);
 
@@ -128,17 +144,19 @@ export function useAutosave(
 
   const flush = useCallback(async (): Promise<void> => {
     clearTimer();
-    // Do not start a second PUT with the same base version while one is in
-    // flight; the loser would report a spurious conflict.
-    if (inflightRef.current !== null) {
-      await inflightRef.current;
-    }
     if (!pendingRef.current) return;
-    // A change may have been scheduled while we awaited the in-flight save.
-    clearTimer();
     versionRef.current += 1;
     await run(0, versionRef.current);
   }, [clearTimer, run]);
+
+  const flushKeepalive = useCallback(() => {
+    const doc = docRef.current;
+    if (doc === null || !pendingRef.current) return;
+    clearTimer();
+    // Deliberately bypass the queue: the page may disappear before an
+    // in-flight save settles. A duplicate write is acceptable.
+    void saveRef.current(doc, { keepalive: true }).catch(() => undefined);
+  }, [clearTimer]);
 
   const reset = useCallback(() => {
     clearTimer();
@@ -147,5 +165,5 @@ export function useAutosave(
     setStatus('idle');
   }, [clearTimer]);
 
-  return { status, schedule, flush, reset };
+  return { status, schedule, flush, flushKeepalive, reset };
 }

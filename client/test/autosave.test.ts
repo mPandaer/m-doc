@@ -75,3 +75,81 @@ it('flush saves the latest document immediately and cancels the debounce', async
   expect(save).toHaveBeenCalledWith(second);
   expect(result.current.status).toBe('saved');
 });
+
+it('serializes an overlapping save behind the in-flight one', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  // Mirrors DocPage: the base only advances after the previous PUT resolves.
+  let base = 10;
+  const seenBases: number[] = [];
+  const save = vi.fn(async (_doc: TiptapDoc) => {
+    seenBases.push(base);
+    await gate;
+    base += 1;
+  });
+
+  const { result } = renderHook(() => useAutosave(save, { delay: 1 }));
+  const first: TiptapDoc = { type: 'doc', content: [{ type: 'paragraph' }] };
+  const second: TiptapDoc = {
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'later' }] }],
+  };
+
+  act(() => result.current.schedule(first));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(seenBases).toEqual([10]);
+
+  act(() => result.current.schedule(second));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  // The second save is queued, not started with the same base.
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(seenBases).toEqual([10]);
+
+  release();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(seenBases).toEqual([10, 11]);
+  expect(save.mock.calls[1][0]).toBe(second);
+  expect(result.current.status).toBe('saved');
+});
+
+it('starts a keepalive save immediately while another save is in flight', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const save = vi
+    .fn()
+    .mockImplementationOnce(() => gate)
+    .mockResolvedValueOnce(undefined);
+
+  const { result } = renderHook(() => useAutosave(save, { delay: 1 }));
+  const docForUnload: TiptapDoc = { type: 'doc', content: [{ type: 'paragraph' }] };
+
+  act(() => result.current.schedule(docForUnload));
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(save).toHaveBeenCalledTimes(1);
+
+  // `beforeunload`: must not wait for the in-flight save.
+  act(() => result.current.flushKeepalive());
+
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls[1][0]).toBe(docForUnload);
+  expect(save.mock.calls[1][1]).toEqual({ keepalive: true });
+
+  release();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+});

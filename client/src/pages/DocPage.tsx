@@ -4,7 +4,7 @@ import type { DocNode, TiptapDoc } from '../../../shared/types';
 import { api, ApiError } from '../api/client';
 import { Editor } from '../editor/Editor';
 import { TitleInput } from '../editor/TitleInput';
-import { useAutosave, type AutosaveStatus } from '../editor/useAutosave';
+import { useAutosave, type AutosaveStatus, type SaveOptions } from '../editor/useAutosave';
 
 type DocState =
   | { status: 'loading' }
@@ -28,18 +28,17 @@ export function DocPage() {
 
   const currentUpdatedAtRef = useRef(0);
   const conflictUpdatedAtRef = useRef<number | null>(null);
-  /** Set by the unload handler so the last save uses `fetch` keepalive. */
-  const keepaliveRef = useRef(false);
 
   const saveContent = useCallback(
-    async (doc: TiptapDoc) => {
+    async (doc: TiptapDoc, saveOptions?: SaveOptions) => {
       if (!id) return;
-      const keepalive = keepaliveRef.current;
-      keepaliveRef.current = false;
       try {
-        const { updatedAt } = await api.saveContent(id, doc, currentUpdatedAtRef.current, {
-          keepalive,
-        });
+        const { updatedAt } = await api.saveContent(
+          id,
+          doc,
+          currentUpdatedAtRef.current,
+          { keepalive: saveOptions?.keepalive },
+        );
         currentUpdatedAtRef.current = updatedAt;
         conflictUpdatedAtRef.current = null;
       } catch (error) {
@@ -52,7 +51,7 @@ export function DocPage() {
     [id],
   );
 
-  const { status, schedule, flush, reset } = useAutosave(saveContent);
+  const { status, schedule, flush, flushKeepalive, reset } = useAutosave(saveContent);
 
   useEffect(() => {
     if (!id) {
@@ -88,20 +87,21 @@ export function DocPage() {
     void flush();
   }, [flush]);
 
+  // A document change must never let a pending save from the previous
+  // document target the new one.
+  useEffect(() => {
+    reset();
+  }, [id, reset]);
+
   useEffect(() => {
     if (!id) return;
     const handleBeforeUnload = () => {
-      keepaliveRef.current = true;
-      void flush();
-      // `flush` only calls the save when work is pending; clear the flag again
-      // so a later normal save cannot inherit keepalive by accident.
-      queueMicrotask(() => {
-        keepaliveRef.current = false;
-      });
+      // Start the keepalive PUT immediately; do not wait for an in-flight save.
+      flushKeepalive();
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [id, flush]);
+  }, [id, flushKeepalive]);
 
   const handleEditorChange = useCallback(
     (doc: TiptapDoc) => {
