@@ -121,6 +121,40 @@ export function collectHtmlReferenceIds(html: string): CollectedReferences {
   return { boardIds, assetIds };
 }
 
+const BOARD_ID_ATTR_STRIP_RE = /\s*data-board-id\s*=\s*(?:"[^"]*"|'[^']*')/gi;
+
+/**
+ * Return a deep copy of `doc` with every cross-document reference neutralised.
+ *
+ * Used when a copy request fails: writing the original board/asset ids would
+ * point the pasted content at another document's resource. A whiteboard keeps
+ * its node but loses its `boardId` (the card renders 白板已删除); an uploaded
+ * image loses its `src` (it renders as an empty image instead of the source
+ * asset). Non-asset images (external URLs, data URLs) are left untouched.
+ */
+export function neutralizeReferences(doc: TiptapDoc): TiptapDoc {
+  const clone = JSON.parse(JSON.stringify(doc)) as TiptapDoc;
+
+  walkNode(clone, (node) => {
+    if (node.type === 'whiteboard') {
+      node.attrs = { ...(node.attrs ?? {}), boardId: null };
+    } else if (node.type === 'image' && assetIdFromSrc(node.attrs?.src)) {
+      node.attrs = { ...(node.attrs ?? {}), src: '' };
+    }
+  });
+
+  return clone;
+}
+
+/**
+ * HTML counterpart of {@link neutralizeReferences}: strip `data-board-id`
+ * attributes and `/api/assets/` URLs from a pasted HTML fragment so the browser
+ * can parse a placeholder whiteboard / image node instead of a live reference.
+ */
+export function neutralizeHtmlReferences(html: string): string {
+  return html.replace(BOARD_ID_ATTR_STRIP_RE, '').replace(ASSET_URL_RE, '');
+}
+
 /** Rewrite board and asset references in pasted HTML using `mapping`. */
 export function rewriteHtmlReferences(html: string, mapping: CopiedReferences): string {
   const withBoards = html.replace(

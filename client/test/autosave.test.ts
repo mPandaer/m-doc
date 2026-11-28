@@ -153,3 +153,24 @@ it('starts a keepalive save immediately while another save is in flight', async 
     await vi.advanceTimersByTimeAsync(0);
   });
 });
+
+it('flushOnUnmount saves the latest document after the hook unmounts', async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  const { result, unmount } = renderHook(() => useAutosave(save, { delay: 800 }));
+  const latest: TiptapDoc = {
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: '未保存' }] }],
+  };
+
+  act(() => result.current.schedule(latest));
+  const flushOnUnmount = result.current.flushOnUnmount;
+
+  // The component is torn down before the debounce fires.
+  unmount();
+  flushOnUnmount();
+
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(save).toHaveBeenCalledWith(latest);
+});

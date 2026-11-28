@@ -91,6 +91,8 @@ export function WhiteboardModal({ boardId, name, onClose, onRenamed }: Whiteboar
   const [initialData, setInitialData] = useState<ExcalidrawInitialDataState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  /** True when the forced save on close failed and the modal must stay open. */
+  const [closeFailed, setCloseFailed] = useState(false);
   const [title, setTitle] = useState(name);
 
   const sceneRef = useRef<Scene | null>(null);
@@ -274,12 +276,17 @@ export function WhiteboardModal({ boardId, name, onClose, onRenamed }: Whiteboar
     if (closingRef.current) return;
     closingRef.current = true;
     setSaveError(null);
+    setCloseFailed(false);
 
-    // Closing is best-effort: flush what we can, then always let the user out.
+    // A failed forced save must not silently drop the local edits: keep the
+    // modal open and let the user retry or explicitly discard them.
     try {
       await flushScene();
     } catch {
-      // The scene save failed; nothing more we can do on the way out.
+      closingRef.current = false;
+      setCloseFailed(true);
+      setSaveError('白板保存失败，请重试');
+      return;
     }
     try {
       await saveThumbnail();
@@ -289,6 +296,12 @@ export function WhiteboardModal({ boardId, name, onClose, onRenamed }: Whiteboar
 
     onClose();
   }, [flushScene, onClose, saveThumbnail]);
+
+  /** 放弃修改: close without saving, discarding the unsaved local changes. */
+  const handleDiscard = useCallback(() => {
+    closingRef.current = true;
+    onClose();
+  }, [onClose]);
 
   const Excalidraw = module?.Excalidraw;
 
@@ -323,7 +336,25 @@ export function WhiteboardModal({ boardId, name, onClose, onRenamed }: Whiteboar
 
         {saveError && (
           <div className="whiteboard-modal-error" role="alert">
-            {saveError}
+            <span className="whiteboard-modal-error-text">{saveError}</span>
+            {closeFailed && (
+              <span className="whiteboard-modal-error-actions">
+                <button
+                  type="button"
+                  className="whiteboard-modal-error-action"
+                  onClick={() => void handleClose()}
+                >
+                  重试
+                </button>
+                <button
+                  type="button"
+                  className="whiteboard-modal-error-action"
+                  onClick={handleDiscard}
+                >
+                  放弃修改
+                </button>
+              </span>
+            )}
           </div>
         )}
 

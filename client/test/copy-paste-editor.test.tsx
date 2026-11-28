@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { TiptapDoc } from '../../shared/types';
+import type { BoardSummary, TiptapDoc } from '../../shared/types';
 import { api } from '../src/api/client';
 import { Editor } from '../src/editor/Editor';
 
@@ -23,12 +23,16 @@ function pasteHtml(host: Element, html: string) {
   fireEvent(host, event);
 }
 
-function renderEditor(onChange: (doc: TiptapDoc) => void) {
+function renderEditor(
+  onChange: (doc: TiptapDoc) => void,
+  onBoardCopied?: (board: BoardSummary) => void,
+) {
   const view = render(
     <Editor
       nodeId="target-doc"
       content={{ type: 'doc', content: [{ type: 'paragraph' }] }}
       onChange={onChange}
+      onBoardCopied={onBoardCopied}
     />,
   );
   const host = view.container.querySelector('.ProseMirror');
@@ -73,7 +77,25 @@ it('copies a pasted asset and rewrites its src', async () => {
   expect(copyAsset).toHaveBeenCalledWith('a1', 'target-doc');
 });
 
-it('falls back to the original content and reports when copying fails', async () => {
+it('reports a freshly copied board so the page can render it immediately', async () => {
+  vi.spyOn(api, 'copyBoard').mockResolvedValue({
+    id: 'b2',
+    nodeId: 'target-doc',
+    name: '复制白板',
+    scene: '',
+    updatedAt: 42,
+  });
+  const onBoardCopied = vi.fn();
+  const host = renderEditor(vi.fn(), onBoardCopied);
+
+  pasteHtml(host, '<div data-whiteboard data-board-id="b1"></div>');
+
+  await waitFor(() =>
+    expect(onBoardCopied).toHaveBeenCalledWith({ id: 'b2', name: '复制白板', updatedAt: 42 }),
+  );
+});
+
+it('inserts placeholders and reports when copying fails', async () => {
   vi.spyOn(api, 'copyBoard').mockRejectedValue(new Error('boom'));
   const onChange = vi.fn();
   const host = renderEditor(onChange);
@@ -81,9 +103,10 @@ it('falls back to the original content and reports when copying fails', async ()
   pasteHtml(host, '<div data-whiteboard data-board-id="b1"></div>');
 
   await waitFor(() => expect(screen.getByText('复制失败，请重试')).toBeTruthy());
-  await waitFor(() =>
-    expect(JSON.stringify((onChange.mock.calls.at(-1)?.[0] as TiptapDoc))).toContain(
-      '"boardId":"b1"',
-    ),
-  );
+  await waitFor(() => {
+    const json = JSON.stringify(onChange.mock.calls.at(-1)?.[0] as TiptapDoc);
+    // A placeholder whiteboard node is kept, but never the source board id.
+    expect(json).toContain('"type":"whiteboard"');
+    expect(json).not.toContain('b1');
+  });
 });

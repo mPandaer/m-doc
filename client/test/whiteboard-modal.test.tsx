@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { exportToBlob } from '@excalidraw/excalidraw';
 import { WhiteboardModal } from '../src/editor/WhiteboardModal';
@@ -90,5 +90,34 @@ it('still closes when the thumbnail export fails', async () => {
   await userEvent.click(screen.getByRole('button', { name: '关闭白板' }));
 
   expect(api.updateBoard).toHaveBeenCalled();
+  expect(onClose).toHaveBeenCalled();
+});
+
+it('keeps the modal open and offers a retry when the close save fails', async () => {
+  vi.mocked(api.updateBoard).mockRejectedValueOnce(new Error('network'));
+  const onClose = renderModal();
+  await screen.findByTestId('excalidraw-stub');
+
+  await userEvent.click(screen.getByRole('button', { name: '关闭白板' }));
+
+  expect(onClose).not.toHaveBeenCalled();
+  expect(await screen.findByText('白板保存失败，请重试')).toBeTruthy();
+  expect(screen.getByRole('button', { name: '重试' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '放弃修改' })).toBeTruthy();
+
+  // 重试 flushes again; the second save succeeds and closes.
+  await userEvent.click(screen.getByRole('button', { name: '重试' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+});
+
+it('discards unsaved changes and closes on 放弃修改', async () => {
+  vi.mocked(api.updateBoard).mockRejectedValueOnce(new Error('network'));
+  const onClose = renderModal();
+  await screen.findByTestId('excalidraw-stub');
+
+  await userEvent.click(screen.getByRole('button', { name: '关闭白板' }));
+  await screen.findByText('白板保存失败，请重试');
+
+  await userEvent.click(screen.getByRole('button', { name: '放弃修改' }));
   expect(onClose).toHaveBeenCalled();
 });

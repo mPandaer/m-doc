@@ -27,6 +27,15 @@ export interface AutosaveState {
    * in-flight save. For `beforeunload` only.
    */
   flushKeepalive(): void;
+  /**
+   * Persist the latest unsaved document while the component is unmounting.
+   *
+   * Unlike `flush`, this ignores the mounted flag: the page is going away but
+   * the save closure is still bound to the outgoing document id, so the write
+   * targets the right document. The save is chained behind any in-flight save
+   * so both PUTs never share a stale `baseUpdatedAt`.
+   */
+  flushOnUnmount(): void;
   /** Clear any pending save and return to `idle`. */
   reset(): void;
 }
@@ -158,6 +167,20 @@ export function useAutosave(
     void saveRef.current(doc, { keepalive: true }).catch(() => undefined);
   }, [clearTimer]);
 
+  const flushOnUnmount = useCallback(() => {
+    if (!pendingRef.current) return;
+    const doc = docRef.current;
+    if (doc === null) return;
+    pendingRef.current = false;
+    clearTimer();
+    // Chain behind the in-flight save (if any) so the retry uses the advanced
+    // `baseUpdatedAt`; do not consult `mountedRef`, which is already false.
+    void queueRef.current
+      .catch(() => undefined)
+      .then(() => saveRef.current(doc))
+      .catch(() => undefined);
+  }, [clearTimer]);
+
   const reset = useCallback(() => {
     clearTimer();
     pendingRef.current = false;
@@ -165,5 +188,5 @@ export function useAutosave(
     setStatus('idle');
   }, [clearTimer]);
 
-  return { status, schedule, flush, flushKeepalive, reset };
+  return { status, schedule, flush, flushKeepalive, flushOnUnmount, reset };
 }

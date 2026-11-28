@@ -44,6 +44,55 @@ it('creates a document from the sidebar', async () => {
   expect(fetch).toHaveBeenCalledWith('/api/nodes', expect.objectContaining({ method: 'POST' }));
 });
 
+function createdNodes(): Array<Record<string, unknown>> {
+  return fetchMock.mock.calls
+    .filter(
+      ([url, init]) =>
+        url === '/api/nodes' && (init as RequestInit | undefined)?.method === 'POST',
+    )
+    .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+}
+
+it('creates a root folder from the sidebar', async () => {
+  render(<MemoryRouter><Sidebar activeId={null} onSelect={() => {}} onNavigateHome={() => {}} /></MemoryRouter>);
+  await userEvent.click(await screen.findByRole('button', { name: '新建文件夹' }));
+  await waitFor(() =>
+    expect(createdNodes()).toContainEqual(
+      expect.objectContaining({ parentId: null, kind: 'folder' }),
+    ),
+  );
+});
+
+it('creates a folder inside a folder from the row menu', async () => {
+  render(<MemoryRouter><Sidebar activeId={null} onSelect={() => {}} onNavigateHome={() => {}} /></MemoryRouter>);
+  await screen.findByText('产品设计');
+  await userEvent.click(screen.getByRole('button', { name: '产品设计 更多操作' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: '新建子文件夹' }));
+  await waitFor(() =>
+    expect(createdNodes()).toContainEqual(
+      expect.objectContaining({ parentId: 'f1', kind: 'folder' }),
+    ),
+  );
+});
+
+it('creates a document inside a folder and opens it', async () => {
+  const onSelect = vi.fn();
+  render(
+    <MemoryRouter>
+      <Sidebar activeId={null} onSelect={onSelect} onNavigateHome={() => {}} />
+    </MemoryRouter>,
+  );
+  await screen.findByText('产品设计');
+  await userEvent.click(screen.getByRole('button', { name: '产品设计 更多操作' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: '新建子文档' }));
+  await waitFor(() =>
+    expect(createdNodes()).toContainEqual(
+      expect.objectContaining({ parentId: 'f1', kind: 'doc' }),
+    ),
+  );
+  await waitFor(() => expect(onSelect).toHaveBeenCalledWith('new'));
+});
+
 it('navigates home when deleting the folder that contains the active document', async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   const onNavigateHome = vi.fn();

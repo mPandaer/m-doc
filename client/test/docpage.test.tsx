@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { gunzipSync } from 'node:zlib';
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { DocNode, TiptapDoc } from '../../shared/types';
 import { DocRoute } from '../src/App';
+import { draftStore } from '../src/editor/draftStore';
 
 const content = (text: string): TiptapDoc => ({
   type: 'doc',
@@ -38,9 +40,14 @@ beforeEach(() => {
   fetchMock = vi.fn((url: string) => {
     if (url === '/api/nodes/a') return Promise.resolve(jsonResponse(docNode('a', '内容A')));
     if (url === '/api/nodes/b') return Promise.resolve(jsonResponse(docNode('b', '内容B')));
+    if (url === '/api/nodes/c') return Promise.resolve(jsonResponse(docNode('c', '服务端C')));
+    if (url === '/api/nodes/e') return Promise.resolve(jsonResponse(docNode('e', '服务端E')));
     return Promise.resolve(jsonResponse({ updatedAt: 99 }));
   });
   vi.stubGlobal('fetch', fetchMock);
+  // jsdom's Blob has no `stream()`, so force the plaintext save fallback that
+  // gzipJson uses where CompressionStream is unavailable.
+  vi.stubGlobal('CompressionStream', undefined);
 });
 
 afterEach(() => {
@@ -49,7 +56,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('cancels a pending autosave when switching documents', async () => {
+function putBodies(path: string): string[] {
+  return fetchMock.mock.calls
+    .filter(
+      ([url, init]) =>
+        url === path && (init as RequestInit | undefined)?.method === 'PUT',
+    )
+    .map(([, init]) => {
+      const request = init as RequestInit;
+      const body = request.body;
+      if (typeof body === 'string') return body;
+      return gunzipSync(Buffer.from(body as ArrayBuffer)).toString();
+    });
+}
+
+it('persists the outgoing document when switching within the debounce', async () => {
   const user = userEvent.setup({ delay: null });
 
   render(
@@ -77,15 +98,59 @@ it('cancels a pending autosave when switching documents', async () => {
   // The edit scheduled a debounced save.
   expect(screen.getByText('保存中…')).toBeTruthy();
 
-  // Navigate within the 800 ms debounce window.
+  // Navigate within the 800 ms debounce window; the unmount must flush A.
   await user.click(screen.getByText('切换到B'));
   expect(await screen.findByText('内容B')).toBeTruthy();
 
-  // Past the point where document A's debounce would have fired.
-  await new Promise((resolve) => setTimeout(resolve, 900));
+  await waitFor(() => {
+    const bodies = putBodies('/api/nodes/a/content');
+    expect(bodies).toHaveLength(1);
+    // The edit typed just before navigating is the content that reached A.
+    expect(bodies[0]).toContain('"text":"X"');
+  });
+  // The outgoing edit must not leak into the new document.
+  expect(putBodies('/api/nodes/b/content')).toEqual([]);
+});
 
-  const puts = fetchMock.mock.calls.filter(
-    ([, init]) => (init as RequestInit | undefined)?.method === 'PUT',
+it('restores a newer local draft on mount and schedules a save', async () => {
+  const store = await draftStore;
+  await store.put({
+    nodeId: 'c',
+    content: content('草稿C'),
+    baseUpdatedAt: 20,
+    savedAt: Date.now(),
+  });
+
+  render(
+    <MemoryRouter initialEntries={['/doc/c']}>
+      <Routes>
+        <Route path="/doc/:id" element={<DocRoute />} />
+      </Routes>
+    </MemoryRouter>,
   );
-  expect(puts).toEqual([]);
+
+  expect(await screen.findByText('草稿C')).toBeTruthy();
+  // Restoring also schedules the save that will push the draft to the server.
+  expect(screen.getByText('保存中…')).toBeTruthy();
+});
+
+it('ignores a draft that is older than the server content', async () => {
+  const store = await draftStore;
+  await store.put({
+    nodeId: 'e',
+    content: content('草稿E'),
+    baseUpdatedAt: 5,
+    savedAt: Date.now(),
+  });
+
+  render(
+    <MemoryRouter initialEntries={['/doc/e']}>
+      <Routes>
+        <Route path="/doc/:id" element={<DocRoute />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText('服务端E')).toBeTruthy();
+  expect(screen.queryByText('草稿E')).toBeNull();
 });

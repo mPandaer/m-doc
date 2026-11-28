@@ -11,31 +11,53 @@ import {
   collectHtmlReferenceIds,
   collectReferenceIds,
   insertPastedImages,
+  neutralizeHtmlReferences,
+  neutralizeReferences,
   rewriteHtmlReferences,
   type CollectedReferences,
   type CopiedReferences,
 } from './paste';
 
+interface CopiedResources {
+  mapping: CopiedReferences;
+  /** Fresh board summaries so the owning page can show the pasted cards. */
+  boards: BoardSummary[];
+}
+
 /**
  * Copy every referenced board/asset exactly once for a cross-document paste.
  * The server returns the same id for same-document pastes and a fresh id (with
  * duplicated files) otherwise.
+ *
+ * Nothing is applied until every copy succeeds: a partial failure leaves the
+ * paste to be neutralised by the caller instead of writing a mix of copies and
+ * source references.
  */
 async function copyReferencedResources(
   refs: CollectedReferences,
   targetNodeId: string,
-): Promise<CopiedReferences> {
+): Promise<CopiedResources> {
   const boards: Record<string, string> = {};
   const assets: Record<string, string> = {};
-  await Promise.all([
-    ...refs.boardIds.map(async (boardId) => {
-      boards[boardId] = (await api.copyBoard(boardId, targetNodeId)).id;
-    }),
-    ...refs.assetIds.map(async (assetId) => {
-      assets[assetId] = (await api.copyAsset(assetId, targetNodeId)).id;
-    }),
-  ]);
-  return { boards, assets };
+  const summaries: BoardSummary[] = [];
+
+  const boardDetails = await Promise.all(
+    refs.boardIds.map((boardId) => api.copyBoard(boardId, targetNodeId)),
+  );
+  refs.boardIds.forEach((boardId, index) => {
+    const detail = boardDetails[index];
+    boards[boardId] = detail.id;
+    summaries.push({ id: detail.id, name: detail.name, updatedAt: detail.updatedAt });
+  });
+
+  const assetDetails = await Promise.all(
+    refs.assetIds.map((assetId) => api.copyAsset(assetId, targetNodeId)),
+  );
+  refs.assetIds.forEach((assetId, index) => {
+    assets[assetId] = assetDetails[index].id;
+  });
+
+  return { mapping: { boards, assets }, boards: summaries };
 }
 
 interface EditorProps {
@@ -52,6 +74,8 @@ interface EditorProps {
   onOpenBoard?: (boardId: string) => void;
   onRenameBoard?: (boardId: string, name: string) => void | Promise<void>;
   onDeleteBoard?: (boardId: string) => void | Promise<void>;
+  /** Reports a freshly copied board so the page can show its card at once. */
+  onBoardCopied?: (board: BoardSummary) => void;
 }
 
 /** Rich text document body. The title lives in `nodes.title`, not in this JSON. */
@@ -65,6 +89,7 @@ export function Editor({
   onOpenBoard,
   onRenameBoard,
   onDeleteBoard,
+  onBoardCopied,
 }: EditorProps) {
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
@@ -78,6 +103,8 @@ export function Editor({
   onRenameBoardRef.current = onRenameBoard;
   const onDeleteBoardRef = useRef(onDeleteBoard);
   onDeleteBoardRef.current = onDeleteBoard;
+  const onBoardCopiedRef = useRef(onBoardCopied);
+  onBoardCopiedRef.current = onBoardCopied;
   const editorRef = useRef<TiptapEditor | null>(null);
   const [pasteError, setPasteError] = useState(false);
   const pasteErrorTimer = useRef<number | null>(null);
@@ -185,8 +212,11 @@ export function Editor({
         event.preventDefault();
         void (async () => {
           try {
-            const mapping = await copyReferencedResources(refs, id);
+            const { mapping, boards: copiedBoards } = await copyReferencedResources(refs, id);
             if (target.isDestroyed) return;
+            // Surface the copied boards to the page before the nodes render, so
+            // the pasted cards show their real name/thumbnail immediately.
+            for (const board of copiedBoards) onBoardCopiedRef.current?.(board);
             if (fromHtml) {
               target.chain().focus().insertContent(rewriteHtmlReferences(html, mapping)).run();
             } else {
@@ -195,12 +225,13 @@ export function Editor({
             }
           } catch {
             if (target.isDestroyed) return;
-            // Keep the paste, but never write a reference to a copy that was
-            // not made.
+            // The copy did not happen. Insert placeholders rather than writing
+            // the original cross-document board/asset references.
             if (fromHtml) {
-              target.chain().focus().insertContent(html).run();
+              target.chain().focus().insertContent(neutralizeHtmlReferences(html)).run();
             } else {
-              target.chain().focus().insertContent(pastedDoc.content ?? []).run();
+              const neutral = neutralizeReferences(pastedDoc);
+              target.chain().focus().insertContent(neutral.content ?? []).run();
             }
             showPasteError();
           }

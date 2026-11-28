@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { TreeNode } from '../../../shared/types';
+import type { NodeKind, TreeNode } from '../../../shared/types';
 import { useTree } from '../hooks/useTree';
 
 interface SidebarProps {
@@ -53,10 +53,28 @@ export function Sidebar({ activeId, onSelect, onNavigateHome }: SidebarProps) {
     return () => document.removeEventListener('click', close);
   }, [menuId]);
 
-  async function handleCreate() {
+  /**
+   * Create a document or folder under `parentId` (null = workspace root) and
+   * reveal it. Folders have no page, so only documents are selected after
+   * creation; a new child expands its parent folder.
+   */
+  async function createNode(kind: NodeKind, parentId: string | null) {
     try {
-      const node = await create({ parentId: null, kind: 'doc', title: '未命名' });
-      onSelect(node.id);
+      const node = await create({
+        parentId,
+        kind,
+        title: kind === 'folder' ? '新建文件夹' : '未命名',
+      });
+      if (parentId) {
+        setCollapsed((current) => {
+          if (!current.has(parentId)) return current;
+          const next = new Set(current);
+          next.delete(parentId);
+          return next;
+        });
+      }
+      setMenuId(null);
+      if (kind === 'doc') onSelect(node.id);
     } catch {
       // Leave the tree unchanged; the failure surfaces on the next reload.
     }
@@ -148,6 +166,26 @@ export function Sidebar({ activeId, onSelect, onNavigateHome }: SidebarProps) {
             </button>
             {menuId === node.id ? (
               <div className="tree-menu" role="menu" onClick={(event) => event.stopPropagation()}>
+                {isFolder ? (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tree-menu-item"
+                      onClick={() => void createNode('doc', node.id)}
+                    >
+                      新建子文档
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tree-menu-item"
+                      onClick={() => void createNode('folder', node.id)}
+                    >
+                      新建子文件夹
+                    </button>
+                  </>
+                ) : null}
                 <button
                   type="button"
                   role="menuitem"
@@ -192,9 +230,18 @@ export function Sidebar({ activeId, onSelect, onNavigateHome }: SidebarProps) {
         />
       </div>
 
-      <button type="button" className="new-doc-button" onClick={() => void handleCreate()}>
-        新建文档
-      </button>
+      <div className="sidebar-create-actions">
+        <button type="button" className="new-doc-button" onClick={() => void createNode('doc', null)}>
+          新建文档
+        </button>
+        <button
+          type="button"
+          className="new-folder-button"
+          onClick={() => void createNode('folder', null)}
+        >
+          新建文件夹
+        </button>
+      </div>
 
       <div className="sidebar-tree">
         {loading ? <p className="sidebar-hint">加载中…</p> : null}
@@ -202,7 +249,11 @@ export function Sidebar({ activeId, onSelect, onNavigateHome }: SidebarProps) {
         {!loading && !error && tree.length === 0 ? (
           <div className="sidebar-empty">
             <p>还没有文档</p>
-            <button type="button" className="sidebar-empty-action" onClick={() => void handleCreate()}>
+            <button
+              type="button"
+              className="sidebar-empty-action"
+              onClick={() => void createNode('doc', null)}
+            >
               新建第一篇文档
             </button>
           </div>

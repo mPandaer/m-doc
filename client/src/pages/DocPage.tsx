@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
 import type { BoardSummary, DocNode, TiptapDoc } from '../../../shared/types';
 import { api, ApiError } from '../api/client';
+import { draftStore, isDraftNewer } from '../editor/draftStore';
 import { Editor } from '../editor/Editor';
 import { extractHeadings } from '../editor/outline';
 import { TitleInput } from '../editor/TitleInput';
@@ -76,6 +77,23 @@ export function DocPage() {
     [updateBoards],
   );
 
+  /**
+   * Merge a board copied in by a cross-document paste. Without this the page
+   * keeps its stale `boards` list and the new card renders 白板已删除.
+   */
+  const registerCopiedBoard = useCallback(
+    (board: BoardSummary) => {
+      updateBoards((boards) => {
+        const index = boards.findIndex((item) => item.id === board.id);
+        if (index === -1) return [...boards, board];
+        const next = boards.slice();
+        next[index] = board;
+        return next;
+      });
+    },
+    [updateBoards],
+  );
+
   const deleteBoard = useCallback(
     async (boardId: string) => {
       await api.deleteBoard(boardId);
@@ -109,6 +127,10 @@ export function DocPage() {
 
   const currentUpdatedAtRef = useRef(0);
   const conflictUpdatedAtRef = useRef<number | null>(null);
+  /** Latest editor snapshot, so pagehide can persist it synchronously. */
+  const latestDocRef = useRef<TiptapDoc>(EMPTY_DOC);
+  /** True while the latest snapshot has not been confirmed by the server. */
+  const dirtyRef = useRef(false);
 
   const saveContent = useCallback(
     async (doc: TiptapDoc, saveOptions?: SaveOptions) => {
@@ -122,6 +144,20 @@ export function DocPage() {
         );
         currentUpdatedAtRef.current = updatedAt;
         conflictUpdatedAtRef.current = null;
+        // Only drop the draft if no newer edit arrived while this save was in
+        // flight; otherwise the debounced save for that edit still owes a write.
+        if (latestDocRef.current === doc) {
+          try {
+            const store = await draftStore;
+            // Re-check after the await: a keystroke may have landed meanwhile.
+            if (latestDocRef.current === doc) {
+              dirtyRef.current = false;
+              await store.clear(id);
+            }
+          } catch {
+            // A failed clear leaves a harmless stale draft; restore compares bases.
+          }
+        }
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) {
           conflictUpdatedAtRef.current = error.detail?.error.currentUpdatedAt ?? null;
@@ -132,7 +168,8 @@ export function DocPage() {
     [id],
   );
 
-  const { status, schedule, flush, flushKeepalive, reset } = useAutosave(saveContent);
+  const { status, schedule, flush, flushKeepalive, flushOnUnmount, reset } =
+    useAutosave(saveContent);
 
   useEffect(() => {
     if (!id) {
@@ -143,25 +180,47 @@ export function DocPage() {
     let cancelled = false;
     setState({ status: 'loading' });
 
-    api
-      .getNode(id)
-      .then((node) => {
+    void (async () => {
+      try {
+        const node = await api.getNode(id);
         if (cancelled) return;
-        currentUpdatedAtRef.current = node.updatedAt;
+
+        let content = node.content ?? EMPTY_DOC;
+        let restored = false;
+        try {
+          // A draft written before a refresh/close is the real unload backstop
+          // (the keepalive PUT is capped by the browser). Restore it only when
+          // it sits on top of the server's current version.
+          const store = await draftStore;
+          const draft = await store.get(id);
+          if (draft && isDraftNewer(draft, node.updatedAt)) {
+            content = draft.content;
+            currentUpdatedAtRef.current = draft.baseUpdatedAt;
+            restored = true;
+          }
+        } catch {
+          // IndexedDB unavailable: fall back to the server copy.
+        }
+        if (cancelled) return;
+
+        if (!restored) currentUpdatedAtRef.current = node.updatedAt;
         conflictUpdatedAtRef.current = null;
-        setDocJson(node.content ?? EMPTY_DOC);
+        latestDocRef.current = content;
+        dirtyRef.current = restored;
+        setDocJson(content);
         setState({ status: 'ready', node });
-      })
-      .catch((error: unknown) => {
+        if (restored) schedule(content);
+      } catch (error) {
         if (cancelled) return;
         const missing = error instanceof ApiError && error.status === 404;
         setState({ status: 'error', message: missing ? '文档不存在' : '文档加载失败' });
-      });
+      }
+    })();
 
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, schedule]);
 
   // Ctrl/Cmd+S in the editor flushes pending autosave work.
   const flushNow = useCallback(() => {
@@ -169,27 +228,64 @@ export function DocPage() {
   }, [flush]);
 
   // A document change must never let a pending save from the previous
-  // document target the new one.
+  // document target the new one. The outgoing page flushes its own pending save
+  // on unmount (below), before this remounted page has anything scheduled.
   useEffect(() => {
     reset();
   }, [id, reset]);
 
+  /** Snapshot the latest editor JSON into the IndexedDB draft cache. */
+  const persistDraft = useCallback(() => {
+    if (!id || !dirtyRef.current) return;
+    const doc = latestDocRef.current;
+    void draftStore
+      .then((store) =>
+        store.put({
+          nodeId: id,
+          content: doc,
+          baseUpdatedAt: currentUpdatedAtRef.current,
+          savedAt: Date.now(),
+        }),
+      )
+      .catch(() => undefined);
+  }, [id]);
+
+  // Flush a pending debounced save before the page is unmounted. The save
+  // closure is bound to this page's id, so it writes the outgoing document.
+  const flushOnUnmountRef = useRef(flushOnUnmount);
+  flushOnUnmountRef.current = flushOnUnmount;
+  useEffect(
+    () => () => {
+      flushOnUnmountRef.current();
+    },
+    [],
+  );
+
   useEffect(() => {
     if (!id) return;
     const handleBeforeUnload = () => {
-      // Start the keepalive PUT immediately; do not wait for an in-flight save.
+      // Start the keepalive PUT immediately (best-effort; browsers cap the
+      // keepalive body at ~64 KB) and cache the draft as the real backstop.
       flushKeepalive();
+      persistDraft();
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [id, flushKeepalive]);
+    window.addEventListener('pagehide', persistDraft);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', persistDraft);
+    };
+  }, [id, flushKeepalive, persistDraft]);
 
   const handleEditorChange = useCallback(
     (doc: TiptapDoc) => {
+      latestDocRef.current = doc;
+      dirtyRef.current = true;
       setDocJson(doc);
       schedule(doc);
+      persistDraft();
     },
-    [schedule],
+    [schedule, persistDraft],
   );
 
   // Outline: headings come from the JSON; scroll targets come from the editor DOM.
@@ -349,6 +445,7 @@ export function DocPage() {
           onOpenBoard={setOpenBoardId}
           onRenameBoard={renameBoard}
           onDeleteBoard={deleteBoard}
+          onBoardCopied={registerCopiedBoard}
         />
       </div>
 

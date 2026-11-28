@@ -363,7 +363,7 @@ body {
 }
 
 .new-doc-button {
-  width: 100%;
+  flex: 1;
   height: 34px;
   font: inherit;
   font-size: 14px;
@@ -377,6 +377,30 @@ body {
 
 .new-doc-button:hover {
   background: var(--green-600-hover);
+}
+
+.sidebar-create-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.new-folder-button {
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--green-600);
+  background: #fff;
+  border: 1px solid var(--green-600);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.new-folder-button:hover {
+  background: var(--hover-bg);
 }
 
 .sidebar-tree {
@@ -887,12 +911,41 @@ body {
 }
 
 .whiteboard-modal-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   flex: none;
   padding: 8px 14px;
   font-size: 14px;
   color: #d4380d;
   background: #fff1f0;
   border-bottom: 1px solid #ffa39e;
+}
+
+.whiteboard-modal-error-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.whiteboard-modal-error-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.whiteboard-modal-error-action {
+  padding: 2px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.whiteboard-modal-error-action:hover {
+  background: var(--hover-bg);
 }
 
 .whiteboard-modal-body {
