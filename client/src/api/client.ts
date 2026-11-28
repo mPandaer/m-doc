@@ -130,6 +130,12 @@ export const api = {
       body: form,
     });
   },
+  copyAsset: (id: string, targetNodeId: string) =>
+    request<{ id: string; url: string }>(`/api/assets/${id}/copy`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetNodeId }),
+    }),
 
   // ----- Whiteboards -----
 

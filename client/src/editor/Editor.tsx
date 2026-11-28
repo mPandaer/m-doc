@@ -1,12 +1,42 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 import { EditorContent, useEditor } from '@tiptap/react';
-import type { BoardSummary, TiptapDoc } from '../../../shared/types';
+import type { BoardSummary, TiptapDoc, TiptapNode } from '../../../shared/types';
 import { api } from '../api/client';
 import { editorExtensions } from './extensions';
 import { createSlashExtension, setAssetUploader } from './extensions/slash';
 import { Whiteboard, type WhiteboardOptions } from './extensions/whiteboard';
-import { insertPastedImages } from './paste';
+import {
+  applyCopiedReferences,
+  collectHtmlReferenceIds,
+  collectReferenceIds,
+  insertPastedImages,
+  rewriteHtmlReferences,
+  type CollectedReferences,
+  type CopiedReferences,
+} from './paste';
+
+/**
+ * Copy every referenced board/asset exactly once for a cross-document paste.
+ * The server returns the same id for same-document pastes and a fresh id (with
+ * duplicated files) otherwise.
+ */
+async function copyReferencedResources(
+  refs: CollectedReferences,
+  targetNodeId: string,
+): Promise<CopiedReferences> {
+  const boards: Record<string, string> = {};
+  const assets: Record<string, string> = {};
+  await Promise.all([
+    ...refs.boardIds.map(async (boardId) => {
+      boards[boardId] = (await api.copyBoard(boardId, targetNodeId)).id;
+    }),
+    ...refs.assetIds.map(async (assetId) => {
+      assets[assetId] = (await api.copyAsset(assetId, targetNodeId)).id;
+    }),
+  ]);
+  return { boards, assets };
+}
 
 interface EditorProps {
   content: TiptapDoc;
@@ -49,6 +79,25 @@ export function Editor({
   const onDeleteBoardRef = useRef(onDeleteBoard);
   onDeleteBoardRef.current = onDeleteBoard;
   const editorRef = useRef<TiptapEditor | null>(null);
+  const [pasteError, setPasteError] = useState(false);
+  const pasteErrorTimer = useRef<number | null>(null);
+
+  /** Non-blocking failure notice; it clears itself after a few seconds. */
+  const showPasteError = useCallback(() => {
+    setPasteError(true);
+    if (pasteErrorTimer.current !== null) window.clearTimeout(pasteErrorTimer.current);
+    pasteErrorTimer.current = window.setTimeout(() => {
+      pasteErrorTimer.current = null;
+      setPasteError(false);
+    }, 4000);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (pasteErrorTimer.current !== null) window.clearTimeout(pasteErrorTimer.current);
+    },
+    [],
+  );
 
   /** Create the board, insert a card at the cursor, then open the editor. */
   const insertWhiteboard = useCallback(async (target: TiptapEditor) => {
@@ -101,16 +150,62 @@ export function Editor({
         }
         return false;
       },
-      handlePaste: (_view, event) => {
+      handlePaste: (_view, event, slice) => {
         const files = Array.from(event.clipboardData?.files ?? []).filter((file) =>
           file.type.startsWith('image/'),
         );
         const id = nodeIdRef.current;
         const target = editorRef.current;
-        if (!id || !target || files.length === 0) return false;
+        if (!id || !target) return false;
+
+        /** Existing image-file path: upload each file and insert it. */
+        const uploadFiles = () => {
+          if (files.length === 0) return false;
+          event.preventDefault();
+          void insertPastedImages(target, files, (file) => api.uploadAsset(id, file));
+          return true;
+        };
+
+        const pastedDoc: TiptapDoc = {
+          type: 'doc',
+          content: slice.content.toJSON() as TiptapNode[],
+        };
+        let refs = collectReferenceIds(pastedDoc);
+        let html = '';
+        let fromHtml = false;
+        if (refs.boardIds.length === 0 && refs.assetIds.length === 0) {
+          // The slice can drop unknown content; fall back to the raw HTML.
+          html = event.clipboardData?.getData('text/html') ?? '';
+          if (html) {
+            refs = collectHtmlReferenceIds(html);
+            fromHtml = refs.boardIds.length > 0 || refs.assetIds.length > 0;
+          }
+          if (!fromHtml) return uploadFiles();
+        }
 
         event.preventDefault();
-        void insertPastedImages(target, files, (file) => api.uploadAsset(id, file));
+        void (async () => {
+          try {
+            const mapping = await copyReferencedResources(refs, id);
+            if (target.isDestroyed) return;
+            if (fromHtml) {
+              target.chain().focus().insertContent(rewriteHtmlReferences(html, mapping)).run();
+            } else {
+              const rewritten = applyCopiedReferences(pastedDoc, mapping);
+              target.chain().focus().insertContent(rewritten.content ?? []).run();
+            }
+          } catch {
+            if (target.isDestroyed) return;
+            // Keep the paste, but never write a reference to a copy that was
+            // not made.
+            if (fromHtml) {
+              target.chain().focus().insertContent(html).run();
+            } else {
+              target.chain().focus().insertContent(pastedDoc.content ?? []).run();
+            }
+            showPasteError();
+          }
+        })();
         return true;
       },
     },
@@ -138,6 +233,11 @@ export function Editor({
 
   return (
     <div className="doc-editor">
+      {pasteError ? (
+        <div className="doc-paste-error" role="status" aria-live="polite">
+          复制失败，请重试
+        </div>
+      ) : null}
       <EditorContent editor={editor} />
     </div>
   );
