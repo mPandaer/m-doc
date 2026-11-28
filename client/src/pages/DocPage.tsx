@@ -9,6 +9,7 @@ import { TitleInput } from '../editor/TitleInput';
 import { useAutosave, type AutosaveStatus, type SaveOptions } from '../editor/useAutosave';
 import { WhiteboardModal } from '../editor/WhiteboardModal';
 import type { ShellOutlineContext } from '../layout/AppShell';
+import { ExportMenu } from '../layout/ExportMenu';
 import { Outline } from '../layout/Outline';
 
 type DocState =
@@ -361,6 +362,13 @@ export function DocPage() {
           onRenamed={renameOpenBoard}
         />
       )}
+
+      {shell?.exportSlot &&
+        id &&
+        createPortal(
+          <ExportMenu nodeId={id} title={state.node.title} />,
+          shell.exportSlot,
+        )}
 
       {shell?.outlineSlot &&
         createPortal(

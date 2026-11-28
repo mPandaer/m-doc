@@ -9,6 +9,8 @@ export interface ShellOutlineContext {
   outlineSlot: HTMLElement | null;
   outlineCollapsed: boolean;
   toggleOutline: () => void;
+  /** Top-bar slot the document page portals its export menu into. */
+  exportSlot: HTMLElement | null;
 }
 
 /**
@@ -24,6 +26,7 @@ export function AppShell() {
 
   const [outlineCollapsed, setOutlineCollapsed] = useState(readOutlineCollapsed);
   const [outlineSlot, setOutlineSlot] = useState<HTMLElement | null>(null);
+  const [exportSlot, setExportSlot] = useState<HTMLElement | null>(null);
 
   const toggleOutline = useCallback(() => {
     setOutlineCollapsed((collapsed) => !collapsed);
@@ -39,6 +42,7 @@ export function AppShell() {
     outlineSlot,
     outlineCollapsed,
     toggleOutline,
+    exportSlot,
   };
 
   return (
@@ -50,6 +54,7 @@ export function AppShell() {
       />
       <div className="app-body">
         <header className="app-topbar">
+          {docMatch && <div className="app-topbar-export" ref={setExportSlot} />}
           {docMatch && outlineCollapsed && (
             <button type="button" className="app-topbar-outline" onClick={expandOutline}>
               ☰ 目录

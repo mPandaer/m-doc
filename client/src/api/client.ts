@@ -130,6 +130,8 @@ export const api = {
       body: form,
     });
   },
+  exportNode: (id: string, format: 'md' | 'html') =>
+    requestBlob(`/api/nodes/${id}/export?format=${format}`),
   copyAsset: (id: string, targetNodeId: string) =>
     request<{ id: string; url: string }>(`/api/assets/${id}/copy`, {
       method: 'POST',
