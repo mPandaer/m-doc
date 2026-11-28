@@ -157,6 +157,23 @@ describe('copy', () => {
     expect(await app.storage.exists(`thumbnails/${copy.id}.png`)).toBe(false);
   });
 
+  it('returns the app envelope when a source board file is missing', async () => {
+    await app.storage.delete('board-files/b1/f1');
+    const before = app.db.prepare('select count(*) as n from boards').get();
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/boards/b1/copy',
+      payload: { targetNodeId: 'doc2' },
+      cookies: auth,
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual({
+      error: { code: 'NOT_FOUND', message: '白板文件缺失' },
+    });
+    expect(app.db.prepare('select count(*) as n from boards').get()).toEqual(before);
+    expect(app.db.prepare('select count(*) as n from board_files').get()).toEqual({ n: 1 });
+  });
+
   it('rejects invalid board copy targets with the app envelope', async () => {
     const unknown = await app.inject({
       method: 'POST',

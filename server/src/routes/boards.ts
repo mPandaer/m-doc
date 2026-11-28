@@ -126,11 +126,25 @@ export const boardRoutes: FastifyPluginAsync<{ config: Config }> = async (app, {
     }
 
     const files = listBoardFileRows(app.db, source.id);
-    const contents = await Promise.all(files.map((file) => app.storage.get(file.path)));
+    let contents: Buffer[];
+    try {
+      contents = await Promise.all(files.map((file) => app.storage.get(file.path)));
+    } catch (error) {
+      if (isMissing(error)) {
+        return reply.code(404).send(errorBody('NOT_FOUND', '白板文件缺失'));
+      }
+      throw error;
+    }
+
     const thumbnailPath = `thumbnails/${source.id}.png`;
-    const thumbnail = (await app.storage.exists(thumbnailPath))
-      ? await app.storage.get(thumbnailPath)
-      : undefined;
+    let thumbnail: Buffer | undefined;
+    try {
+      if (await app.storage.exists(thumbnailPath)) {
+        thumbnail = await app.storage.get(thumbnailPath);
+      }
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+    }
 
     const copy = copyBoard(app.db, source, target.id, files, Date.now());
     await Promise.all(
