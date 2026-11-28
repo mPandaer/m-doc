@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import type { DocNode } from '../../../shared/types';
+import type { DocNode, TiptapDoc } from '../../../shared/types';
 import { api, ApiError } from '../api/client';
+import { Editor } from '../editor/Editor';
+import { TitleInput } from '../editor/TitleInput';
 
 type DocState =
   | { status: 'loading' }
   | { status: 'ready'; node: DocNode }
   | { status: 'error'; message: string };
 
-/**
- * Placeholder document view. Task 14 replaces the body with the editor; for now
- * it proves routing, loading, and the 404 affordance.
- */
+const EMPTY_DOC: TiptapDoc = { type: 'doc', content: [{ type: 'paragraph' }] };
+
 export function DocPage() {
   const { id } = useParams<{ id: string }>();
   const [state, setState] = useState<DocState>({ status: 'loading' });
+  const [docJson, setDocJson] = useState<TiptapDoc>(EMPTY_DOC);
 
   useEffect(() => {
     if (!id) {
@@ -28,7 +29,9 @@ export function DocPage() {
     api
       .getNode(id)
       .then((node) => {
-        if (!cancelled) setState({ status: 'ready', node });
+        if (cancelled) return;
+        setDocJson(node.content ?? EMPTY_DOC);
+        setState({ status: 'ready', node });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -56,10 +59,18 @@ export function DocPage() {
     );
   }
 
+  const commitTitle = async (title: string) => {
+    if (!id) return;
+    await api.updateNode(id, { title });
+    setState((prev) =>
+      prev.status === 'ready' ? { status: 'ready', node: { ...prev.node, title } } : prev,
+    );
+  };
+
   return (
     <article className="doc-page">
-      <h1 className="doc-title">{state.node.title}</h1>
-      <p className="doc-placeholder">正文编辑器将在后续任务中接入。</p>
+      <TitleInput value={state.node.title} onCommit={commitTitle} />
+      <Editor content={docJson} onChange={setDocJson} />
     </article>
   );
 }

@@ -397,16 +397,44 @@ body {
   padding: 48px 32px;
 }
 
-.doc-title {
+.doc-title-input {
+  display: block;
+  width: 100%;
   margin: 0 0 24px;
+  padding: 0;
+  font-family: inherit;
   font-size: var(--font-size-doc-title);
   line-height: var(--line-height-doc-title);
   font-weight: var(--font-weight-bold);
+  color: var(--text);
+  background: transparent;
+  border: none;
+  outline: none;
 }
 
-.doc-placeholder {
-  margin: 0;
+.doc-editor .tiptap {
+  min-height: 320px;
+  outline: none;
+}
+
+.doc-editor .tiptap h1,
+.doc-editor .tiptap h2,
+.doc-editor .tiptap h3,
+.doc-editor .tiptap h4,
+.doc-editor .tiptap h5,
+.doc-editor .tiptap h6 {
+  margin: 0 0 12px;
+  font-size: var(--font-size-heading);
+  line-height: var(--line-height-heading);
+  font-weight: var(--font-weight-bold);
+}
+
+.doc-editor .tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
   color: var(--text-secondary);
+  pointer-events: none;
 }
 
 .doc-status {
