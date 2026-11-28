@@ -7,6 +7,7 @@ import { registerAuthGuard } from './auth/guard';
 import { assetRoutes } from './routes/assets';
 import { authRoutes } from './routes/auth';
 import { healthRoutes } from './routes/health';
+import { nodeRoutes } from './routes/nodes';
 import type { Storage } from './storage/local';
 
 declare module 'fastify' {
@@ -32,5 +33,6 @@ export function buildApp({ config, db, storage }: AppDeps): FastifyInstance {
   app.register(healthRoutes);
   app.register(authRoutes, { config });
   app.register(assetRoutes, { config });
+  app.register(nodeRoutes);
   return app;
 }
