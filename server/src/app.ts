@@ -25,6 +25,11 @@ export interface AppDeps {
   storage: Storage;
 }
 
+function errorCode(error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | undefined)?.code;
+  return typeof code === 'string' ? code : undefined;
+}
+
 export function buildApp({ config, db, storage }: AppDeps): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 8 * 1024 * 1024 });
   app.decorate('db', db);
@@ -39,6 +44,17 @@ export function buildApp({ config, db, storage }: AppDeps): FastifyInstance {
       return reply
         .code(413)
         .send({ error: { code: error.code, message: error.message } });
+    }
+    const code = errorCode(error);
+    if (code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+      return reply
+        .code(413)
+        .send({ error: { code: 'PAYLOAD_TOO_LARGE', message: '文件超过大小限制' } });
+    }
+    if (code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE') {
+      return reply
+        .code(415)
+        .send({ error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: '不支持的文件类型' } });
     }
     return reply.send(error);
   });

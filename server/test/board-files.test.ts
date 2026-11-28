@@ -68,6 +68,34 @@ describe('board files', () => {
     expect(res.statusCode).toBe(415);
   });
 
+  it('rejects board images over the per-file cap with the app envelope', async () => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: '/api/boards/b1/files/big',
+      payload: Buffer.alloc(10 * 1024 * 1024 + 1),
+      headers: { 'content-type': 'image/png' },
+      cookies: auth,
+    });
+    expect(res.statusCode).toBe(413);
+    expect(res.json()).toEqual({
+      error: { code: 'PAYLOAD_TOO_LARGE', message: '文件超过大小限制' },
+    });
+  });
+
+  it('rejects an unregistered content type with the app envelope', async () => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: '/api/boards/b1/files/f1',
+      payload: Buffer.from('x'),
+      headers: { 'content-type': 'application/octet-stream' },
+      cookies: auth,
+    });
+    expect(res.statusCode).toBe(415);
+    expect(res.json()).toEqual({
+      error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: '不支持的文件类型' },
+    });
+  });
+
   it('enforces the per-board total size cap', async () => {
     const small = makeApp({ maxBoardFilesBytes: 10 });
     const smallAuth = await login(small);
