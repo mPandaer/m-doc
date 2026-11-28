@@ -8,6 +8,7 @@ export interface Config {
   maxImageBytes: number;
   maxBoardFileBytes: number;
   maxBoardFilesBytes: number;
+  clientDir: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -23,5 +24,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxImageBytes: 20 * 1024 * 1024,
     maxBoardFileBytes: 10 * 1024 * 1024,
     maxBoardFilesBytes: 50 * 1024 * 1024,
+    clientDir: env.CLIENT_DIR ?? 'dist/client',
   };
 }

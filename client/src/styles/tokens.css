@@ -1,0 +1,22 @@
+:root {
+  --green-600: #00b96b;
+  --green-600-hover: #009456;
+  --hover-bg: #eff0f0;
+  --border: #e7e9e8;
+  --sidebar-bg: #fafafa;
+  --text: #262626;
+  --text-secondary: #8a8f8d;
+
+  --radius: 6px;
+
+  --font-sans: "Chinese Quote", -apple-system, system-ui, "Segoe UI", Roboto,
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+
+  --font-size-body: 16px;
+  --line-height-body: 27.84px;
+  --font-size-doc-title: 36px;
+  --line-height-doc-title: 50px;
+  --font-size-heading: 24px;
+  --line-height-heading: 34px;
+  --font-weight-bold: 700;
+}

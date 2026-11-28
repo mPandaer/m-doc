@@ -1,9 +1,12 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import compress from '@fastify/compress';
 import multipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
+import { resolve } from 'node:path';
 import type Database from 'better-sqlite3';
 import type { Config } from './config';
 import { registerAuthGuard } from './auth/guard';
+import { SESSION_COOKIE, readCookie, verifySession } from './auth/session';
 import { ContentTooLargeError, registerDecompress } from './lib/decompress';
 import { assetRoutes } from './routes/assets';
 import { authRoutes } from './routes/auth';
@@ -33,12 +36,22 @@ function errorCode(error: unknown): string | undefined {
 
 export function buildApp({ config, db, storage }: AppDeps): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 8 * 1024 * 1024 });
+  const clientDir = resolve(config.clientDir);
   app.decorate('db', db);
   app.decorate('storage', storage);
   // Response compression stays global; request decompression is handled by
   // registerDecompress so the decompressed size can be capped.
   app.register(compress, { globalDecompression: false });
   app.register(multipart, { limits: { fileSize: config.maxImageBytes } });
+  // Serve the built client files (hashed Vite assets under /assets/ and public
+  // files such as /excalidraw-assets/). Explicit page routes below take
+  // precedence, so /, /login, and /doc/* keep their gating behavior.
+  app.register(fastifyStatic, {
+    root: clientDir,
+    prefix: '/',
+    index: false,
+    redirect: false,
+  });
   registerDecompress(app, config);
   app.setErrorHandler((error, _req, reply) => {
     if (error instanceof ContentTooLargeError) {
@@ -60,6 +73,23 @@ export function buildApp({ config, db, storage }: AppDeps): FastifyInstance {
     return reply.send(error);
   });
   registerAuthGuard(app, config);
+
+  const sendIndex = (reply: FastifyReply) => reply.sendFile('index.html', clientDir);
+  const hasSession = (cookie: string | undefined): boolean => {
+    const token = readCookie(cookie, SESSION_COOKIE);
+    return Boolean(token && verifySession(token, config.sessionSecret));
+  };
+
+  app.get('/login', async (_req, reply) => sendIndex(reply));
+  app.get('/', async (req, reply) => {
+    if (!hasSession(req.headers.cookie)) return reply.redirect('/login', 302);
+    return sendIndex(reply);
+  });
+  app.get('/doc/*', async (req, reply) => {
+    if (!hasSession(req.headers.cookie)) return reply.redirect('/login', 302);
+    return sendIndex(reply);
+  });
+
   app.register(healthRoutes);
   app.register(authRoutes, { config });
   app.register(assetRoutes, { config });

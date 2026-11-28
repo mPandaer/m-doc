@@ -14,6 +14,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     maxImageBytes: 20 * 1024 * 1024,
     maxBoardFileBytes: 10 * 1024 * 1024,
     maxBoardFilesBytes: 50 * 1024 * 1024,
+    clientDir: mkdtempSync(join(tmpdir(), 'm-doc-client-test-')),
     ...overrides,
   };
 }

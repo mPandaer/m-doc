@@ -1,0 +1,64 @@
+import type { DocNode, NodeKind, TiptapDoc, TreeNode } from '../../../shared/types';
+import { gzipJson } from '../lib/gzip';
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(path, { ...init, credentials: 'same-origin' });
+  if (res.status === 401) {
+    window.location.assign('/login');
+    throw new ApiError(401, 'UNAUTHORIZED', '未登录');
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new ApiError(res.status, body?.error?.code ?? 'ERROR', body?.error?.message ?? '请求失败');
+  }
+  return res.status === 204 ? (undefined as T) : res.json();
+}
+
+export const api = {
+  login: (password: string) =>
+    request<void>('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    }),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  status: () => request<{ authenticated: boolean }>('/api/auth/status'),
+  tree: () => request<TreeNode[]>('/api/tree'),
+  createNode: (input: { parentId: string | null; kind: NodeKind; title: string }) =>
+    request<TreeNode>('/api/nodes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }),
+  updateNode: (
+    id: string,
+    patch: { title?: string; parentId?: string | null; sortOrder?: number },
+  ) =>
+    request<TreeNode>(`/api/nodes/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }),
+  deleteNode: (id: string) => request<void>(`/api/nodes/${id}`, { method: 'DELETE' }),
+  getNode: (id: string) => request<DocNode>(`/api/nodes/${id}`),
+  saveContent: async (id: string, content: TiptapDoc, baseUpdatedAt: number) => {
+    const { body, headers } = await gzipJson({ content, baseUpdatedAt });
+    return request<{ updatedAt: number }>(`/api/nodes/${id}/content`, {
+      method: 'PUT',
+      headers,
+      body,
+    });
+  },
+  // board, asset, search, and export methods are added by their tasks
+};
