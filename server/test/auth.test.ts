@@ -1,11 +1,16 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { buildApp } from '../src/app';
 import { openDb } from '../src/db';
+import { LocalStorage } from '../src/storage/local';
 import { testConfig } from './helpers';
 
 function makeApp() {
   const config = testConfig();
-  return buildApp({ config, db: openDb(config.dataDir) });
+  return buildApp({
+    config,
+    db: openDb(config.dataDir),
+    storage: new LocalStorage(config.dataDir),
+  });
 }
 
 describe('auth', () => {
