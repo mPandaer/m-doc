@@ -8,6 +8,7 @@ import { ContentTooLargeError, registerDecompress } from './lib/decompress';
 import { assetRoutes } from './routes/assets';
 import { authRoutes } from './routes/auth';
 import { boardRoutes } from './routes/boards';
+import { exportRoutes } from './routes/export';
 import { healthRoutes } from './routes/health';
 import { nodeRoutes } from './routes/nodes';
 import type { Storage } from './storage/local';
@@ -64,5 +65,6 @@ export function buildApp({ config, db, storage }: AppDeps): FastifyInstance {
   app.register(assetRoutes, { config });
   app.register(nodeRoutes);
   app.register(boardRoutes, { config });
+  app.register(exportRoutes);
   return app;
 }
