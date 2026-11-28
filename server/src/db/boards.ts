@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import type { BoardDetail } from '../../../shared/types';
+import type { BoardDetail, BoardFileMeta } from '../../../shared/types';
 
 export const DEFAULT_BOARD_NAME = '白板 · 未命名';
 export const DEFAULT_BOARD_SCENE = '{"type":"excalidraw","elements":[],"appState":{}}';
@@ -78,6 +78,68 @@ export function updateBoard(
 
   const row = getBoardRow(db, id);
   return row ? toBoardDetail(row) : undefined;
+}
+
+export interface BoardFileRow {
+  file_id: string;
+  board_id: string;
+  mime: string;
+  size: number;
+  path: string;
+  created_at: number;
+}
+
+export interface UpsertBoardFileInput {
+  boardId: string;
+  fileId: string;
+  mime: string;
+  size: number;
+  path: string;
+  now: number;
+}
+
+export function listBoardFiles(db: Database.Database, boardId: string): BoardFileMeta[] {
+  const rows = db
+    .prepare(
+      `select file_id, mime, size from board_files
+       where board_id = ?
+       order by created_at, file_id`
+    )
+    .all(boardId) as Array<{ file_id: string; mime: string; size: number }>;
+
+  return rows.map((row) => ({ fileId: row.file_id, mime: row.mime, size: row.size }));
+}
+
+export function getBoardFileRow(
+  db: Database.Database,
+  boardId: string,
+  fileId: string
+): BoardFileRow | undefined {
+  return db
+    .prepare('select * from board_files where board_id = ? and file_id = ?')
+    .get(boardId, fileId) as BoardFileRow | undefined;
+}
+
+export function getBoardFilesSize(db: Database.Database, boardId: string): number {
+  const row = db
+    .prepare('select coalesce(sum(size), 0) as total from board_files where board_id = ?')
+    .get(boardId) as { total: number };
+  return row.total;
+}
+
+/**
+ * Inserts the file row or replaces the MIME, size, and path when the same
+ * `(board_id, file_id)` is uploaded again.
+ */
+export function upsertBoardFile(db: Database.Database, input: UpsertBoardFileInput): void {
+  db.prepare(
+    `insert into board_files (file_id, board_id, mime, size, path, created_at)
+     values (@fileId, @boardId, @mime, @size, @path, @now)
+     on conflict (board_id, file_id) do update set
+       mime = excluded.mime,
+       size = excluded.size,
+       path = excluded.path`
+  ).run(input);
 }
 
 /**

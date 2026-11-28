@@ -33,6 +33,12 @@ export interface BoardDetail {
   updatedAt: number;
 }
 
+export interface BoardFileMeta {
+  fileId: string;
+  mime: string;
+  size: number;
+}
+
 export interface DocNode {
   id: string;
   parentId: string | null;

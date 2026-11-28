@@ -47,6 +47,6 @@ export function buildApp({ config, db, storage }: AppDeps): FastifyInstance {
   app.register(authRoutes, { config });
   app.register(assetRoutes, { config });
   app.register(nodeRoutes);
-  app.register(boardRoutes);
+  app.register(boardRoutes, { config });
   return app;
 }
