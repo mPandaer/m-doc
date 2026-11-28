@@ -2,12 +2,14 @@ import { defineConfig } from '@playwright/test';
 
 /**
  * End-to-end suite. The web server uses an isolated data directory
- * (`e2e/.data`) that `globalSetup` wipes before every run, so tests never
- * depend on local development data.
+ * (`e2e/.data`), wiped by the webServer command before the build and server
+ * start so every run begins with an empty SQLite database and storage root.
+ *
+ * The wipe cannot live in `globalSetup`: Playwright 1.65 runs webServer plugin
+ * setup first, so a globalSetup wipe would unlink the already-open database.
  */
 export default defineConfig({
   testDir: './e2e',
-  globalSetup: './e2e/global-setup.ts',
   // One worker keeps the shared SQLite data directory deterministic.
   fullyParallel: false,
   workers: 1,
@@ -22,7 +24,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: 'pnpm build && node dist/server/index.js',
+    command: 'rm -rf e2e/.data && pnpm build && node dist/server/index.js',
     url: 'http://127.0.0.1:4173/api/health',
     reuseExistingServer: false,
     timeout: 180_000,
