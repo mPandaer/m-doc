@@ -25,6 +25,14 @@ export interface BoardSummary {
   updatedAt: number;
 }
 
+export interface BoardDetail {
+  id: string;
+  nodeId: string;
+  name: string;
+  scene: string;
+  updatedAt: number;
+}
+
 export interface DocNode {
   id: string;
   parentId: string | null;

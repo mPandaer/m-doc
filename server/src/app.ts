@@ -7,6 +7,7 @@ import { registerAuthGuard } from './auth/guard';
 import { ContentTooLargeError, registerDecompress } from './lib/decompress';
 import { assetRoutes } from './routes/assets';
 import { authRoutes } from './routes/auth';
+import { boardRoutes } from './routes/boards';
 import { healthRoutes } from './routes/health';
 import { nodeRoutes } from './routes/nodes';
 import type { Storage } from './storage/local';
@@ -46,5 +47,6 @@ export function buildApp({ config, db, storage }: AppDeps): FastifyInstance {
   app.register(authRoutes, { config });
   app.register(assetRoutes, { config });
   app.register(nodeRoutes);
+  app.register(boardRoutes);
   return app;
 }
