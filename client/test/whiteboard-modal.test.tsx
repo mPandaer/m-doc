@@ -1,12 +1,39 @@
 // @vitest-environment jsdom
-import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { exportToBlob } from '@excalidraw/excalidraw';
 import { WhiteboardModal } from '../src/editor/WhiteboardModal';
 import { api } from '../src/api/client';
 
 vi.mock('@excalidraw/excalidraw', () => ({
-  Excalidraw: () => <div data-testid="board-canvas" />,
+  Excalidraw: ({
+    onChange,
+  }: {
+    onChange?: (
+      elements: unknown[],
+      appState: unknown,
+      files: Record<string, unknown>,
+    ) => void;
+  }) => (
+    <div data-testid="excalidraw-stub">
+      <button
+        type="button"
+        onClick={() =>
+          onChange?.([], {}, {
+            'img-1': {
+              id: 'img-1',
+              mimeType: 'image/svg+xml',
+              dataURL: 'data:image/svg+xml;base64,PHN2Zy8+',
+              created: 1,
+            },
+          })
+        }
+      >
+        触发文件
+      </button>
+    </div>
+  ),
   exportToBlob: vi.fn(async () => new Blob(['png'], { type: 'image/png' })),
 }));
 
@@ -22,11 +49,46 @@ vi.mock('../src/api/client', () => ({
 }));
 
 beforeEach(() => vi.clearAllMocks());
+afterEach(cleanup);
 
-it('saves the scene and thumbnail on close', async () => {
-  render(<WhiteboardModal boardId="b1" name="B" onClose={vi.fn()} onRenamed={vi.fn()} />);
-  expect(await screen.findByTestId('board-canvas')).toBeTruthy();
+function renderModal(onClose = vi.fn()) {
+  render(<WhiteboardModal boardId="b1" name="B" onClose={onClose} onRenamed={vi.fn()} />);
+  return onClose;
+}
+
+it('renders the production canvas wrapper and saves the scene and thumbnail on close', async () => {
+  const onClose = renderModal();
+  expect(await screen.findByTestId('excalidraw-stub')).toBeTruthy();
+  expect(screen.getByTestId('board-canvas')).toBeTruthy();
+
   await userEvent.click(screen.getByRole('button', { name: '关闭白板' }));
   expect(api.updateBoard).toHaveBeenCalled();
   expect(api.putThumbnail).toHaveBeenCalledWith('b1', expect.any(Blob));
+  expect(onClose).toHaveBeenCalled();
+});
+
+it('skips a permanently rejected (415) image but still saves the scene and closes', async () => {
+  vi.mocked(api.uploadBoardFile).mockRejectedValueOnce(
+    Object.assign(new Error('unsupported'), { status: 415 }),
+  );
+  const onClose = renderModal();
+  await screen.findByTestId('excalidraw-stub');
+
+  await userEvent.click(screen.getByRole('button', { name: '触发文件' }));
+  await userEvent.click(screen.getByRole('button', { name: '关闭白板' }));
+
+  expect(api.uploadBoardFile).toHaveBeenCalled();
+  expect(api.updateBoard).toHaveBeenCalledWith('b1', { scene: expect.any(String) });
+  expect(onClose).toHaveBeenCalled();
+});
+
+it('still closes when the thumbnail export fails', async () => {
+  vi.mocked(exportToBlob).mockRejectedValueOnce(new Error('export failed'));
+  const onClose = renderModal();
+  await screen.findByTestId('excalidraw-stub');
+
+  await userEvent.click(screen.getByRole('button', { name: '关闭白板' }));
+
+  expect(api.updateBoard).toHaveBeenCalled();
+  expect(onClose).toHaveBeenCalled();
 });

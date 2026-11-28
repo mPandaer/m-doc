@@ -161,16 +161,26 @@ export function WhiteboardModal({ boardId, name, onClose, onRenamed }: Whiteboar
   }, [boardId]);
 
   const uploadFile = useCallback(
-    async (fileId: string, dataURL: string) => {
+    async (fileId: string, dataURL: string): Promise<void> => {
       const blob = dataURLToBlob(dataURL);
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
           await api.uploadBoardFile(boardId, fileId, blob);
           return;
         } catch (error) {
+          const status = (error as { status?: number } | undefined)?.status;
+          // 4xx means the server will never accept this file (unsupported type
+          // or too large): drop it so it cannot block later scene saves.
+          if (typeof status === 'number' && status >= 400 && status < 500) {
+            delete filesRef.current[fileId];
+            uploadedIdsRef.current.delete(fileId);
+            setSaveError('白板中有图片格式不受支持或体积过大，已跳过');
+            return;
+          }
           if (attempt === 1) {
             uploadedIdsRef.current.delete(fileId);
-            throw error;
+            setSaveError('白板图片上传失败，稍后重试');
+            return;
           }
         }
       }
@@ -200,10 +210,8 @@ export function WhiteboardModal({ boardId, name, onClose, onRenamed }: Whiteboar
     const uploads = pendingUploadsRef.current;
     pendingUploadsRef.current = [];
     if (uploads.length > 0) {
-      const results = await Promise.allSettled(uploads);
-      if (results.some((result) => result.status === 'rejected')) {
-        throw new Error('白板图片上传失败，请重试');
-      }
+      // Uploads are best-effort: a rejected image must not block the scene.
+      await Promise.allSettled(uploads);
     }
 
     const scene = sceneRef.current;
@@ -267,13 +275,16 @@ export function WhiteboardModal({ boardId, name, onClose, onRenamed }: Whiteboar
     closingRef.current = true;
     setSaveError(null);
 
+    // Closing is best-effort: flush what we can, then always let the user out.
     try {
       await flushScene();
+    } catch {
+      // The scene save failed; nothing more we can do on the way out.
+    }
+    try {
       await saveThumbnail();
-    } catch (error) {
-      setSaveError(error instanceof Error && error.message ? error.message : '白板保存失败');
-      closingRef.current = false;
-      return;
+    } catch {
+      // Thumbnail generation is a nicety; keep the card without a new preview.
     }
 
     onClose();
@@ -316,7 +327,7 @@ export function WhiteboardModal({ boardId, name, onClose, onRenamed }: Whiteboar
           </div>
         )}
 
-        <div className="whiteboard-modal-body">
+        <div className="whiteboard-modal-body" data-testid="board-canvas">
           {loadError ? (
             <div className="whiteboard-modal-status">{loadError}</div>
           ) : Excalidraw && initialData ? (
