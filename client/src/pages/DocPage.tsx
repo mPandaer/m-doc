@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
-import type { DocNode, TiptapDoc } from '../../../shared/types';
+import type { BoardSummary, DocNode, TiptapDoc } from '../../../shared/types';
 import { api, ApiError } from '../api/client';
 import { Editor } from '../editor/Editor';
 import { extractHeadings } from '../editor/outline';
 import { TitleInput } from '../editor/TitleInput';
 import { useAutosave, type AutosaveStatus, type SaveOptions } from '../editor/useAutosave';
+import { WhiteboardModal } from '../editor/WhiteboardModal';
 import type { ShellOutlineContext } from '../layout/AppShell';
 import { Outline } from '../layout/Outline';
 
@@ -29,6 +30,81 @@ export function DocPage() {
   const [docJson, setDocJson] = useState<TiptapDoc>(EMPTY_DOC);
   /** Remount key: the editor ignores later `content` prop changes. */
   const [editorKey, setEditorKey] = useState(0);
+  /** Board whose fullscreen editor is open, if any. */
+  const [openBoardId, setOpenBoardId] = useState<string | null>(null);
+
+  const updateBoards = useCallback(
+    (updater: (boards: BoardSummary[]) => BoardSummary[]) => {
+      setState((prev) =>
+        prev.status === 'ready'
+          ? { status: 'ready', node: { ...prev.node, boards: updater(prev.node.boards ?? []) } }
+          : prev,
+      );
+    },
+    [],
+  );
+
+  /** Slash 白板: create the board; the editor inserts the card and opens it. */
+  const createWhiteboard = useCallback(async (): Promise<BoardSummary | null> => {
+    if (!id) return null;
+    try {
+      const board = await api.createBoard(id, '白板 · 未命名');
+      const summary: BoardSummary = {
+        id: board.id,
+        name: board.name,
+        updatedAt: board.updatedAt,
+      };
+      updateBoards((boards) => [...boards, summary]);
+      return summary;
+    } catch {
+      return null;
+    }
+  }, [id, updateBoards]);
+
+  const renameBoard = useCallback(
+    async (boardId: string, name: string) => {
+      const updated = await api.updateBoard(boardId, { name });
+      updateBoards((boards) =>
+        boards.map((board) =>
+          board.id === boardId
+            ? { id: board.id, name: updated.name, updatedAt: updated.updatedAt }
+            : board,
+        ),
+      );
+    },
+    [updateBoards],
+  );
+
+  const deleteBoard = useCallback(
+    async (boardId: string) => {
+      await api.deleteBoard(boardId);
+      updateBoards((boards) => boards.filter((board) => board.id !== boardId));
+    },
+    [updateBoards],
+  );
+
+  const closeBoard = useCallback(
+    (boardId: string) => {
+      setOpenBoardId(null);
+      // The thumbnail was rewritten on close; bust the card's image cache.
+      updateBoards((boards) =>
+        boards.map((board) =>
+          board.id === boardId ? { ...board, updatedAt: Date.now() } : board,
+        ),
+      );
+    },
+    [updateBoards],
+  );
+
+  const renameOpenBoard = useCallback(
+    (name: string) => {
+      if (!openBoardId) return;
+      updateBoards((boards) =>
+        boards.map((board) => (board.id === openBoardId ? { ...board, name } : board)),
+      );
+    },
+    [openBoardId, updateBoards],
+  );
 
   const currentUpdatedAtRef = useRef(0);
   const conflictUpdatedAtRef = useRef<number | null>(null);
@@ -267,8 +343,24 @@ export function DocPage() {
           content={docJson}
           onChange={handleEditorChange}
           onSave={flushNow}
+          boards={state.node.boards ?? []}
+          onInsertWhiteboard={createWhiteboard}
+          onOpenBoard={setOpenBoardId}
+          onRenameBoard={renameBoard}
+          onDeleteBoard={deleteBoard}
         />
       </div>
+
+      {openBoardId && (
+        <WhiteboardModal
+          boardId={openBoardId}
+          name={
+            state.node.boards?.find((board) => board.id === openBoardId)?.name ?? '白板'
+          }
+          onClose={() => closeBoard(openBoardId)}
+          onRenamed={renameOpenBoard}
+        />
+      )}
 
       {shell?.outlineSlot &&
         createPortal(

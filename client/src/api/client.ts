@@ -1,4 +1,12 @@
-import type { ApiErrorBody, DocNode, NodeKind, TiptapDoc, TreeNode } from '../../../shared/types';
+import type {
+  ApiErrorBody,
+  BoardDetail,
+  BoardFileMeta,
+  DocNode,
+  NodeKind,
+  TiptapDoc,
+  TreeNode,
+} from '../../../shared/types';
 import { gzipJson } from '../lib/gzip';
 
 export class ApiError extends Error {
@@ -39,6 +47,25 @@ async function request<T>(
     );
   }
   return res.status === 204 ? (undefined as T) : res.json();
+}
+
+/** Like `request`, but for endpoints that return raw bytes (board images). */
+async function requestBlob(path: string, init: RequestInit = {}): Promise<Blob> {
+  const res = await fetch(path, { ...init, credentials: 'same-origin' });
+  if (res.status === 401) {
+    window.location.assign('/login');
+    throw new ApiError(401, 'UNAUTHORIZED', '未登录');
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new ApiError(
+      res.status,
+      body?.error?.code ?? 'ERROR',
+      body?.error?.message ?? '请求失败',
+      body ?? undefined,
+    );
+  }
+  return res.blob();
 }
 
 export const api = {
@@ -103,5 +130,42 @@ export const api = {
       body: form,
     });
   },
-  // board, search, and export methods are added by their tasks
+
+  // ----- Whiteboards -----
+
+  createBoard: (nodeId: string, name: string) =>
+    request<BoardDetail>(`/api/nodes/${nodeId}/boards`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    }),
+  getBoard: (id: string) => request<BoardDetail>(`/api/boards/${id}`),
+  updateBoard: (id: string, patch: { name?: string; scene?: string }) =>
+    request<BoardDetail>(`/api/boards/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }),
+  deleteBoard: (id: string) => request<void>(`/api/boards/${id}`, { method: 'DELETE' }),
+  listBoardFiles: (id: string) => request<BoardFileMeta[]>(`/api/boards/${id}/files`),
+  getBoardFile: (id: string, fileId: string) =>
+    requestBlob(`/api/boards/${id}/files/${encodeURIComponent(fileId)}`),
+  uploadBoardFile: (id: string, fileId: string, blob: Blob) =>
+    request<void>(`/api/boards/${id}/files/${encodeURIComponent(fileId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': blob.type || 'application/octet-stream' },
+      body: blob,
+    }),
+  putThumbnail: (id: string, blob: Blob) =>
+    request<void>(`/api/boards/${id}/thumbnail`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'image/png' },
+      body: blob,
+    }),
+  copyBoard: (id: string, targetNodeId: string) =>
+    request<BoardDetail>(`/api/boards/${id}/copy`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ targetNodeId }),
+    }),
 };

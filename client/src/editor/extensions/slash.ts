@@ -10,8 +10,8 @@ export interface SlashItem {
 }
 
 export interface SlashExtensionOptions {
-  /** Inserts the whiteboard node once Task 18's node exists. */
-  onInsertWhiteboard: () => void;
+  /** Creates a board for the document and inserts the whiteboard node. */
+  onInsertWhiteboard: (editor: Editor) => void;
 }
 
 type AssetUploader = (file: File) => Promise<UploadedAsset>;
@@ -101,7 +101,7 @@ export const slashItems: SlashItem[] = [
 
 function withWhiteboardHandler({ onInsertWhiteboard }: SlashExtensionOptions): SlashItem[] {
   return slashItems.map((item) =>
-    item.title === '白板' ? { ...item, run: () => onInsertWhiteboard() } : item,
+    item.title === '白板' ? { ...item, run: (editor) => onInsertWhiteboard(editor) } : item,
   );
 }
 
