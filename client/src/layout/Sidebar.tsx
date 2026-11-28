@@ -16,6 +16,16 @@ function containsNode(node: TreeNode, id: string | null): boolean {
   return node.children.some((child) => containsNode(child, id));
 }
 
+/** Finds a node by id in an unfiltered tree. */
+function findNode(nodes: TreeNode[], id: string): TreeNode | null {
+  for (const node of nodes) {
+    if (node.id === id) return node;
+    const found = findNode(node.children, id);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** Keeps a node when its own title or any descendant title matches the query. */
 function filterNodes(nodes: TreeNode[], query: string): TreeNode[] {
   const needle = query.trim().toLowerCase();
@@ -77,7 +87,11 @@ export function Sidebar({ activeId, onSelect, onNavigateHome }: SidebarProps) {
   async function handleDelete(node: TreeNode) {
     setMenuId(null);
     if (!window.confirm(`确定删除「${node.title}」吗？该操作不可撤销。`)) return;
-    const removesActive = containsNode(node, activeId);
+    // `node` may come from the search-filtered view, whose children are pruned.
+    // Check ancestry against the full tree so a deleted folder still counts
+    // when the active document was filtered out of its visible children.
+    const target = findNode(tree, node.id) ?? node;
+    const removesActive = containsNode(target, activeId);
     try {
       await remove(node.id);
       if (removesActive) onNavigateHome();

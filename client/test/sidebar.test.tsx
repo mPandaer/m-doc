@@ -86,7 +86,41 @@ it('does not navigate home when deleting a different document', async () => {
   await userEvent.click(screen.getByRole('button', { name: '随手记 更多操作' }));
   await userEvent.click(screen.getByRole('menuitem', { name: '删除' }));
 
-  // The reload drops the deleted row; only then is the navigation decision known.
+  // Wait for the reload that drops the deleted row, then confirm no navigation
+  // was requested.
   await waitFor(() => expect(screen.queryByText('随手记')).toBeNull());
   expect(onNavigateHome).not.toHaveBeenCalled();
+});
+
+it('navigates home when the active document is filtered out of a deleted folder', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  const searchTree: TreeNode[] = [
+    { id: 'f2', parentId: null, kind: 'folder', title: '产品设计', updatedAt: 1, children: [
+      { id: 'd3', parentId: 'f2', kind: 'doc', title: '产品文档', updatedAt: 2, children: [] },
+      { id: 'd4', parentId: 'f2', kind: 'doc', title: '随手记', updatedAt: 3, children: [] },
+    ] },
+  ];
+  fetchMock.mockImplementation((url: string) => {
+    if (url === '/api/tree') {
+      return Promise.resolve({ ok: true, status: 200, json: async () => searchTree });
+    }
+    return Promise.resolve({ ok: true, status: 204, json: async () => null });
+  });
+
+  const onNavigateHome = vi.fn();
+  render(
+    <MemoryRouter>
+      <Sidebar activeId="d3" onSelect={() => {}} onNavigateHome={onNavigateHome} />
+    </MemoryRouter>,
+  );
+
+  await screen.findByText('产品文档');
+  await userEvent.type(screen.getByPlaceholderText('搜索文档'), '随手');
+  // The folder survives only because a sibling matches; the active child is pruned.
+  expect(screen.queryByText('产品文档')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: '产品设计 更多操作' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: '删除' }));
+
+  await waitFor(() => expect(onNavigateHome).toHaveBeenCalledTimes(1));
+  expect(fetchMock).toHaveBeenCalledWith('/api/nodes/f2', expect.objectContaining({ method: 'DELETE' }));
 });
