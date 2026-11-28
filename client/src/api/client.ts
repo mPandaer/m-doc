@@ -12,9 +12,18 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+interface RequestOptions {
+  /** Redirect to /login when the request is unauthorized. Login itself opts out. */
+  redirectOn401?: boolean;
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  { redirectOn401 = true }: RequestOptions = {},
+): Promise<T> {
   const res = await fetch(path, { ...init, credentials: 'same-origin' });
-  if (res.status === 401) {
+  if (res.status === 401 && redirectOn401) {
     window.location.assign('/login');
     throw new ApiError(401, 'UNAUTHORIZED', '未登录');
   }
@@ -27,11 +36,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   login: (password: string) =>
-    request<void>('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
-    }),
+    request<void>(
+      '/api/auth/login',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      },
+      { redirectOn401: false },
+    ),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
   status: () => request<{ authenticated: boolean }>('/api/auth/status'),
   tree: () => request<TreeNode[]>('/api/tree'),
