@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import type { FastifyPluginAsync } from 'fastify';
+import { z } from 'zod';
 import type { Config } from '../config';
-import { createAsset, getAsset } from '../db/assets';
+import { copyAsset, createAsset, getAsset } from '../db/assets';
+import { getNodeRow } from '../db/nodes';
 
 const MIME_EXTENSIONS: Record<string, string> = {
   'image/png': 'png',
@@ -40,6 +42,15 @@ function drain(stream: Readable): Promise<void> {
 function errorBody(code: string, message: string) {
   return { error: { code, message } };
 }
+
+function assetExtension(path: string, mime: string): string {
+  const match = /\.([^./]+)$/.exec(path);
+  return match?.[1] ?? MIME_EXTENSIONS[mime] ?? 'bin';
+}
+
+const copySchema = z.object({
+  targetNodeId: z.string().min(1),
+});
 
 export const assetRoutes: FastifyPluginAsync<{ config: Config }> = async (app, { config }) => {
   app.post<{ Params: { id: string } }>('/api/nodes/:id/assets', async (req, reply) => {
@@ -104,6 +115,50 @@ export const assetRoutes: FastifyPluginAsync<{ config: Config }> = async (app, {
     });
 
     return { id, url: `/api/assets/${id}` };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/assets/:id/copy', async (req, reply) => {
+    const source = getAsset(app.db, req.params.id);
+    if (!source) {
+      return reply.code(404).send(errorBody('NOT_FOUND', '图片不存在'));
+    }
+
+    const parsed = copySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send(errorBody('INVALID_BODY', '请求参数无效'));
+    }
+
+    const target = getNodeRow(app.db, parsed.data.targetNodeId);
+    if (!target) {
+      return reply.code(400).send(errorBody('INVALID_TARGET', '目标文档不存在'));
+    }
+    if (target.kind === 'folder') {
+      return reply.code(400).send(errorBody('INVALID_TARGET', '文件夹不能接收图片'));
+    }
+    if (target.id === source.node_id) {
+      return { id: source.id, url: `/api/assets/${source.id}` };
+    }
+
+    let data: Buffer;
+    try {
+      data = await app.storage.get(source.path);
+    } catch (error) {
+      if (isMissing(error)) {
+        return reply.code(404).send(errorBody('NOT_FOUND', '图片不存在'));
+      }
+      throw error;
+    }
+
+    const copy = copyAsset(
+      app.db,
+      source,
+      target.id,
+      assetExtension(source.path, source.mime),
+      Date.now()
+    );
+    await app.storage.put(copy.path, data);
+
+    return { id: copy.id, url: `/api/assets/${copy.id}` };
   });
 
   app.get<{ Params: { id: string } }>('/api/assets/:id', async (req, reply) => {

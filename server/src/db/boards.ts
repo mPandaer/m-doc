@@ -55,6 +55,45 @@ export function createBoard(db: Database.Database, input: CreateBoardInput): Boa
   return toBoardDetail(getBoardRow(db, id)!);
 }
 
+/**
+ * Inserts an independent copy of `source` under `targetNodeId`. File ids are
+ * preserved within the new board so the copied scene's references resolve, but
+ * every file gets a fresh storage path under the new board id.
+ */
+export function copyBoard(
+  db: Database.Database,
+  source: BoardRow,
+  targetNodeId: string,
+  files: BoardFileRow[],
+  now: number
+): BoardDetail {
+  const id = randomUUID();
+
+  db.transaction(() => {
+    db.prepare(
+      `insert into boards (id, node_id, name, scene, created_at, updated_at)
+       values (?, ?, ?, ?, ?, ?)`
+    ).run(id, targetNodeId, source.name, source.scene, now, now);
+
+    const insertFile = db.prepare(
+      `insert into board_files (file_id, board_id, mime, size, path, created_at)
+       values (?, ?, ?, ?, ?, ?)`
+    );
+    for (const file of files) {
+      insertFile.run(
+        file.file_id,
+        id,
+        file.mime,
+        file.size,
+        `board-files/${id}/${file.file_id}`,
+        now
+      );
+    }
+  })();
+
+  return toBoardDetail(getBoardRow(db, id)!);
+}
+
 export function updateBoard(
   db: Database.Database,
   id: string,
@@ -108,6 +147,12 @@ export function listBoardFiles(db: Database.Database, boardId: string): BoardFil
     .all(boardId) as Array<{ file_id: string; mime: string; size: number }>;
 
   return rows.map((row) => ({ fileId: row.file_id, mime: row.mime, size: row.size }));
+}
+
+export function listBoardFileRows(db: Database.Database, boardId: string): BoardFileRow[] {
+  return db
+    .prepare('select * from board_files where board_id = ? order by created_at, file_id')
+    .all(boardId) as BoardFileRow[];
 }
 
 export function getBoardFileRow(

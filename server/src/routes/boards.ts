@@ -5,12 +5,16 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import type { Config } from '../config';
 import {
+  copyBoard,
   createBoard,
   deleteBoard,
   getBoard,
   getBoardFileRow,
   getBoardFilesSize,
+  getBoardRow,
+  listBoardFileRows,
   listBoardFiles,
+  toBoardDetail,
   updateBoard,
   upsertBoardFile,
 } from '../db/boards';
@@ -31,6 +35,10 @@ const createSchema = z.object({
 const updateSchema = z.object({
   name: z.string().optional(),
   scene: z.string().optional(),
+});
+
+const copySchema = z.object({
+  targetNodeId: z.string().min(1),
 });
 
 function errorBody(code: string, message: string) {
@@ -93,6 +101,48 @@ export const boardRoutes: FastifyPluginAsync<{ config: Config }> = async (app, {
       return reply.code(404).send(errorBody('NOT_FOUND', '白板不存在'));
     }
     return board;
+  });
+
+  app.post<{ Params: { id: string } }>('/api/boards/:id/copy', async (req, reply) => {
+    const source = getBoardRow(app.db, req.params.id);
+    if (!source) {
+      return reply.code(404).send(errorBody('NOT_FOUND', '白板不存在'));
+    }
+
+    const parsed = copySchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return reply.code(400).send(errorBody('INVALID_BODY', '请求参数无效'));
+    }
+
+    const target = getNodeRow(app.db, parsed.data.targetNodeId);
+    if (!target) {
+      return reply.code(400).send(errorBody('INVALID_TARGET', '目标文档不存在'));
+    }
+    if (target.kind === 'folder') {
+      return reply.code(400).send(errorBody('INVALID_TARGET', '文件夹不能接收白板'));
+    }
+    if (target.id === source.node_id) {
+      return toBoardDetail(source);
+    }
+
+    const files = listBoardFileRows(app.db, source.id);
+    const contents = await Promise.all(files.map((file) => app.storage.get(file.path)));
+    const thumbnailPath = `thumbnails/${source.id}.png`;
+    const thumbnail = (await app.storage.exists(thumbnailPath))
+      ? await app.storage.get(thumbnailPath)
+      : undefined;
+
+    const copy = copyBoard(app.db, source, target.id, files, Date.now());
+    await Promise.all(
+      files.map((file, index) =>
+        app.storage.put(`board-files/${copy.id}/${file.file_id}`, contents[index]!)
+      )
+    );
+    if (thumbnail) {
+      await app.storage.put(`thumbnails/${copy.id}.png`, thumbnail);
+    }
+
+    return copy;
   });
 
   app.put<{ Params: { id: string } }>('/api/boards/:id', async (req, reply) => {
