@@ -123,6 +123,36 @@ describe('nodes', () => {
     expect(res.json()).toEqual([expect.objectContaining({ title: 'M-DOC 设计' })]);
   });
 
+  it('treats % and _ in search as literal characters', async () => {
+    const create = (title: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/nodes',
+        payload: { parentId: null, kind: 'doc', title },
+        cookies: auth,
+      });
+    await create('100% 完成');
+    await create('100 完成');
+    await create('a_b');
+    await create('axb');
+
+    const search = (q: string) =>
+      app.inject({ url: `/api/search?q=${encodeURIComponent(q)}`, cookies: auth });
+
+    const percent = await search('100%');
+    expect(percent.json()).toEqual([expect.objectContaining({ title: '100% 完成' })]);
+
+    const underscore = await search('a_b');
+    expect(underscore.json()).toEqual([expect.objectContaining({ title: 'a_b' })]);
+
+    const contains = await search('100');
+    const titles = contains
+      .json()
+      .map((node: { title: string }) => node.title)
+      .sort();
+    expect(titles).toEqual(['100 完成', '100% 完成']);
+  });
+
   it('defaults a blank title to 未命名', async () => {
     const res = await app.inject({
       method: 'POST',

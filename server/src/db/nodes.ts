@@ -132,15 +132,19 @@ export function updateNode(
   return getNodeRow(db, id);
 }
 
+function escapeLike(query: string): string {
+  return query.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
 export function searchNodes(db: Database.Database, query: string, limit = 50): TreeNode[] {
   const rows = db
     .prepare(
       `select * from nodes
-       where title like ?
+       where title like ? escape '\\'
        order by updated_at desc, id
        limit ?`
     )
-    .all(`%${query}%`, limit) as NodeRow[];
+    .all(`%${escapeLike(query)}%`, limit) as NodeRow[];
   return rows.map(toTreeNode);
 }
 
