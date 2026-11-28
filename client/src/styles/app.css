@@ -111,9 +111,30 @@ body {
 
 .app-topbar {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   height: 48px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--border);
   background: #fff;
+}
+
+.app-topbar-outline {
+  height: 28px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.app-topbar-outline:hover {
+  color: var(--text);
+  background: #f4f5f5;
 }
 
 .app-content {
@@ -131,8 +152,80 @@ body {
 .app-outline {
   flex: none;
   width: 210px;
+  padding: 18px 10px;
   border-left: 1px solid var(--border);
   overflow-y: auto;
+}
+
+/* ---------- Outline ---------- */
+
+.outline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.outline-fold {
+  padding: 0 2px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  color: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.outline-fold:hover {
+  color: var(--text);
+}
+
+.outline-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outline-item {
+  display: block;
+  width: 100%;
+  height: 26px;
+  line-height: 26px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #585a5a;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.outline-item:hover {
+  color: var(--text);
+  background: #f4f5f5;
+}
+
+.outline-item-active,
+.outline-item-active:hover {
+  color: var(--green-600);
+  font-weight: 600;
+  background: transparent;
+}
+
+.outline-empty {
+  margin: 0;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
 }
 
 /* ---------- Sidebar ---------- */

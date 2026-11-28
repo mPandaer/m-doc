@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Link, useOutletContext, useParams } from 'react-router-dom';
 import type { DocNode, TiptapDoc } from '../../../shared/types';
 import { api, ApiError } from '../api/client';
 import { Editor } from '../editor/Editor';
+import { extractHeadings } from '../editor/outline';
 import { TitleInput } from '../editor/TitleInput';
 import { useAutosave, type AutosaveStatus, type SaveOptions } from '../editor/useAutosave';
+import type { ShellOutlineContext } from '../layout/AppShell';
+import { Outline } from '../layout/Outline';
 
 type DocState =
   | { status: 'loading' }
@@ -111,6 +115,67 @@ export function DocPage() {
     [schedule],
   );
 
+  // Outline: headings come from the JSON; scroll targets come from the editor DOM.
+  const shell = useOutletContext<ShellOutlineContext | undefined>();
+  const headings = useMemo(() => extractHeadings(docJson), [docJson]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const editorHostRef = useRef<HTMLDivElement>(null);
+  const headingSignature = headings
+    .map((heading) => `${heading.level}:${heading.text}`)
+    .join('\n');
+
+  useEffect(() => {
+    const host = editorHostRef.current;
+    if (!host) return;
+    const nodes = Array.from(host.querySelectorAll<HTMLElement>('h1,h2,h3'));
+    if (nodes.length === 0) {
+      setActiveIndex(0);
+      return;
+    }
+    setActiveIndex((prev) => (prev < nodes.length ? prev : 0));
+
+    const updateActive = (next: number) => {
+      setActiveIndex((prev) => (prev === next ? prev : next));
+    };
+    const scrollContainer = host.closest<HTMLElement>('.app-main');
+
+    // jsdom (and very old browsers) have no IntersectionObserver.
+    if (typeof IntersectionObserver === 'undefined') {
+      const handleScroll = () => {
+        const containerTop = scrollContainer?.getBoundingClientRect().top ?? 0;
+        let next = 0;
+        nodes.forEach((node, index) => {
+          if (node.getBoundingClientRect().top - containerTop <= 80) next = index;
+        });
+        updateActive(next);
+      };
+      handleScroll();
+      window.addEventListener('scroll', handleScroll, true);
+      return () => window.removeEventListener('scroll', handleScroll, true);
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .map((entry) => nodes.indexOf(entry.target as HTMLElement))
+          .filter((index) => index >= 0);
+        if (visible.length > 0) updateActive(Math.min(...visible));
+      },
+      { root: scrollContainer, rootMargin: '0px 0px -70% 0px' },
+    );
+    nodes.forEach((node) => observer.observe(node));
+    return () => observer.disconnect();
+  }, [headingSignature, editorKey, state.status]);
+
+  const jumpToHeading = useCallback((index: number) => {
+    const node = editorHostRef.current?.querySelectorAll<HTMLElement>('h1,h2,h3')[index];
+    setActiveIndex(index);
+    if (node && typeof node.scrollIntoView === 'function') {
+      node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, []);
+
   if (state.status === 'loading') {
     return <div className="doc-status">加载中…</div>;
   }
@@ -195,12 +260,26 @@ export function DocPage() {
       )}
 
       <TitleInput value={state.node.title} onCommit={commitTitle} />
-      <Editor
-        key={editorKey}
-        content={docJson}
-        onChange={handleEditorChange}
-        onSave={flushNow}
-      />
+      <div className="doc-editor-host" ref={editorHostRef}>
+        <Editor
+          key={editorKey}
+          content={docJson}
+          onChange={handleEditorChange}
+          onSave={flushNow}
+        />
+      </div>
+
+      {shell?.outlineSlot &&
+        createPortal(
+          <Outline
+            headings={headings}
+            activeIndex={activeIndex}
+            onJump={jumpToHeading}
+            collapsed={shell.outlineCollapsed}
+            onToggle={shell.toggleOutline}
+          />,
+          shell.outlineSlot,
+        )}
     </article>
   );
 }
