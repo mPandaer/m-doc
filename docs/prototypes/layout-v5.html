@@ -1,0 +1,141 @@
+<h2>M-DOC · 我们的布局 + 语雀配色</h2>
+<p class="subtitle">布局按我们自己的来（左树 / 中间正文列 / 右侧可收起目录），颜色全部换成刚读到的语雀真实色值；选中项用绿色字，不铺底色。</p>
+
+<div class="mockup">
+  <div class="mockup-header">预览：自定义布局 · 语雀色板</div>
+  <div class="mockup-body" style="padding:0;background:#fff;overflow-x:auto">
+    <div class="yq5-app">
+      <!-- 左侧文件树 -->
+      <aside class="yq5-side">
+        <div class="yq5-ws">
+          <div class="yq5-avatar">M</div>
+          <div class="yq5-ws-name">mPandaer 的知识库</div>
+          <div class="yq5-caret">⌄</div>
+        </div>
+        <div class="yq5-search">🔍 搜索文档</div>
+        <div class="yq5-new">＋ 新建文档</div>
+        <div class="yq5-tree">
+          <div class="yq5-row"><span class="yq5-cell"><span class="yq5-ico">▾</span><span class="yq5-ico">📁</span>产品设计</span></div>
+          <div class="yq5-row"><span class="yq5-cell active" style="padding-left:24px"><span class="yq5-ico">📄</span>M-DOC 产品设计</span></div>
+          <div class="yq5-row"><span class="yq5-cell" style="padding-left:24px"><span class="yq5-ico">📄</span>白板交互草案</span></div>
+          <div class="yq5-row"><span class="yq5-cell"><span class="yq5-ico">▸</span><span class="yq5-ico">📁</span>会议记录</span></div>
+          <div class="yq5-row"><span class="yq5-cell"><span class="yq5-ico">▸</span><span class="yq5-ico">📁</span>技术笔记</span></div>
+          <div class="yq5-row"><span class="yq5-cell"><span class="yq5-ico">📄</span>随手记</span></div>
+        </div>
+        <div class="yq5-side-foot">⚙ 设置</div>
+      </aside>
+
+      <!-- 中间正文 -->
+      <main class="yq5-main">
+        <div class="yq5-topbar">
+          <div class="yq5-crumb">产品设计 / <span class="yq5-crumb-here">M-DOC 产品设计</span></div>
+          <div class="yq5-actions"><span class="yq5-btn">☰ 目录</span><span class="yq5-btn">⋯</span></div>
+        </div>
+        <div class="yq5-scroll">
+          <div class="yq5-doc">
+            <h1>M-DOC 产品设计</h1>
+            <div class="yq5-meta">最后编辑：今天 17:42 · 已自动保存</div>
+
+            <h2>一、背景</h2>
+            <p>在局域网里给自己做一个云文档：浏览器打开就能写，写作手感接近 Typora，还能随手插入白板。</p>
+            <ul>
+              <li>单人使用，不登录、不分享</li>
+              <li>文档里可以斜杠插入 Excalidraw 白板</li>
+              <li>外观取语雀配色：左侧文件树，右侧目录</li>
+            </ul>
+
+            <div class="yq5-embed">
+              <div class="yq5-embed-head">
+                <span>🖌 白板 · 方案草图</span>
+                <span>▾ &nbsp; ⋯</span>
+              </div>
+              <div class="yq5-embed-body">
+                <svg width="330" height="118" viewBox="0 0 330 118" fill="none">
+                  <rect x="8" y="30" width="96" height="52" rx="7" fill="#FFF3C4" stroke="#8B8B8B" stroke-width="1.6"/>
+                  <text x="24" y="61" font-size="12" fill="#6B5E2E">编辑器</text>
+                  <rect x="222" y="30" width="96" height="52" rx="7" fill="#DBEAFE" stroke="#8B8B8B" stroke-width="1.6"/>
+                  <text x="240" y="61" font-size="12" fill="#2F5597">白板</text>
+                  <rect x="118" y="8" width="90" height="34" rx="7" fill="#E7F8F0" stroke="#8B8B8B" stroke-width="1.6"/>
+                  <text x="131" y="30" font-size="12" fill="#1F7A4D">斜杠插入</text>
+                  <path d="M104 56 H214" stroke="#6B7280" stroke-width="1.6"/>
+                  <path d="M208 52 L218 56 L208 60" stroke="#6B7280" stroke-width="1.6" fill="none"/>
+                  <path d="M163 42 V50" stroke="#6B7280" stroke-width="1.6"/>
+                  <path d="M159 46 L163 52 L167 46" stroke="#6B7280" stroke-width="1.6" fill="none"/>
+                  <rect x="118" y="88" width="90" height="24" rx="6" fill="#FFFFFF" stroke="#B7BEC7" stroke-width="1.4" stroke-dasharray="4 3"/>
+                  <text x="127" y="104" font-size="11" fill="#8C949D">双击全屏编辑</text>
+                </svg>
+              </div>
+            </div>
+
+            <h2>二、方案</h2>
+            <p>编辑器内核采用 Tiptap，文档中插入的每个白板作为独立节点保存，随文档一起自动保存。</p>
+          </div>
+        </div>
+      </main>
+
+      <!-- 右侧目录 -->
+      <aside class="yq5-outline">
+        <div class="yq5-outline-head">目录 <span class="yq5-fold">«</span></div>
+        <div class="yq5-outline-item active">一、背景</div>
+        <div class="yq5-outline-item">二、方案</div>
+        <div class="yq5-outline-item sub">2.1 编辑器</div>
+        <div class="yq5-outline-item sub">2.2 白板</div>
+        <div class="yq5-outline-item">三、后续</div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<div class="yq5-notes">
+  <div class="yq5-note"><span class="yq5-dot" style="background:#00b96b"></span>#00B96B 主绿</div>
+  <div class="yq5-note"><span class="yq5-dot" style="background:#009456"></span>#009456 悬停</div>
+  <div class="yq5-note"><span class="yq5-dot" style="background:#eff0f0"></span>#EFF0F0 悬停底</div>
+  <div class="yq5-note"><span class="yq5-dot" style="background:#e7e9e8"></span>#E7E9E8 分割线</div>
+  <div class="yq5-note"><span class="yq5-dot" style="background:#262626"></span>#262626 正文</div>
+  <div class="yq5-note"><span class="yq5-dot" style="background:#8a8f8d"></span>#8A8F8D 次要</div>
+</div>
+
+<style>
+.yq5-app{display:flex;width:100%;max-width:1280px;height:680px;margin:0 auto;font-family:"Chinese Quote",-apple-system,system-ui,"Segoe UI",Roboto,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;background:#fff;color:#262626;text-align:left;font-size:14px}
+.yq5-side{width:240px;flex:none;background:#fafafa;border-right:1px solid #e7e9e8;display:flex;flex-direction:column;padding:12px 8px}
+.yq5-ws{display:flex;align-items:center;gap:8px;padding:4px 6px 12px}
+.yq5-avatar{width:26px;height:26px;border-radius:6px;background:#00b96b;color:#fff;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none}
+.yq5-ws-name{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.yq5-caret{margin-left:auto;color:#8a8f8d;font-size:11px}
+.yq5-search{height:32px;border:1px solid #e7e9e8;border-radius:6px;background:#fff;display:flex;align-items:center;padding:0 10px;color:#bec0bf;font-size:13px;margin-bottom:10px}
+.yq5-new{height:32px;border-radius:6px;background:#00b96b;color:#fff;font-size:14px;font-weight:500;display:flex;align-items:center;justify-content:center;margin-bottom:10px}
+.yq5-tree{flex:1;overflow:hidden;margin:0 -2px}
+.yq5-row{height:34px;display:flex;align-items:center}
+.yq5-cell{display:flex;align-items:center;gap:6px;height:32px;flex:1;padding:0 8px;border-radius:6px;color:#262626;font-size:14px;white-space:nowrap}
+.yq5-cell:hover{background:#eff0f0}
+.yq5-cell.active{color:#00b96b;font-weight:600;background:transparent}
+.yq5-cell.active:hover{background:#eff0f0}
+.yq5-ico{color:#8a8f8d;font-size:12px;flex:none;filter:grayscale(.2)}
+.yq5-side-foot{color:#8a8f8d;font-size:13px;padding:8px 6px 2px;border-top:1px solid #e7e9e8}
+.yq5-main{flex:1;min-width:0;display:flex;flex-direction:column;background:#fff}
+.yq5-topbar{height:48px;flex:none;border-bottom:1px solid #e7e9e8;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:13px;color:#8a8f8d}
+.yq5-crumb-here{color:#262626}
+.yq5-actions{display:flex;gap:6px}
+.yq5-btn{border:1px solid #e7e9e8;border-radius:6px;padding:4px 10px;font-size:13px;color:#585a5a;background:#fff}
+.yq5-scroll{flex:1;overflow:hidden;padding-top:40px}
+.yq5-doc{width:700px;margin:0 auto;font-size:16px;line-height:27.84px;color:#262626}
+.yq5-doc h1{font-size:36px;line-height:50px;font-weight:700;margin:0 0 8px}
+.yq5-meta{color:#8a8f8d;font-size:12px;margin-bottom:22px}
+.yq5-doc h2{font-size:24px;line-height:34px;font-weight:700;margin:34px 0 16px}
+.yq5-doc p{margin:0 0 12px}
+.yq5-doc ul{margin:0 0 12px;padding-left:26px}
+.yq5-embed{border:1px solid #e7e9e8;border-radius:6px;overflow:hidden;margin:16px 0;background:#fff}
+.yq5-embed-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;font-size:13px;color:#585a5a;border-bottom:1px solid #e7e9e8;background:#fafafa}
+.yq5-embed-body{height:150px;display:flex;align-items:center;justify-content:center;background:#fff}
+.yq5-outline{width:210px;flex:none;background:#fff;border-left:1px solid #e7e9e8;padding:18px 10px}
+.yq5-outline-head{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:#8a8f8d;padding:0 8px;margin-bottom:8px}
+.yq5-fold{color:#8a8f8d;cursor:pointer}
+.yq5-outline-item{height:26px;line-height:26px;padding:0 8px;border-radius:4px;color:#585a5a;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.yq5-outline-item:hover{background:#f4f5f5;color:#262626}
+.yq5-outline-item.sub{padding-left:22px;color:#8a8f8d}
+.yq5-outline-item.active{color:#00b96b;font-weight:600;background:transparent}
+.yq5-outline-item.active:hover{background:#eff0f0}
+.yq5-notes{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;margin-top:16px;font-size:12px;color:#585a5a}
+.yq5-note{display:flex;align-items:center;gap:6px}
+.yq5-dot{width:10px;height:10px;border-radius:2px;display:inline-block;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+</style>
