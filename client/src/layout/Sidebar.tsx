@@ -5,6 +5,15 @@ import { useTree } from '../hooks/useTree';
 interface SidebarProps {
   activeId: string | null;
   onSelect: (id: string) => void;
+  /** Called after deleting the active document or a folder containing it. */
+  onNavigateHome: () => void;
+}
+
+/** True when `node` is `id` or one of its descendants. */
+function containsNode(node: TreeNode, id: string | null): boolean {
+  if (!id) return false;
+  if (node.id === id) return true;
+  return node.children.some((child) => containsNode(child, id));
 }
 
 /** Keeps a node when its own title or any descendant title matches the query. */
@@ -19,7 +28,7 @@ function filterNodes(nodes: TreeNode[], query: string): TreeNode[] {
   });
 }
 
-export function Sidebar({ activeId, onSelect }: SidebarProps) {
+export function Sidebar({ activeId, onSelect, onNavigateHome }: SidebarProps) {
   const { tree, loading, error, create, rename, remove } = useTree();
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -68,8 +77,10 @@ export function Sidebar({ activeId, onSelect }: SidebarProps) {
   async function handleDelete(node: TreeNode) {
     setMenuId(null);
     if (!window.confirm(`确定删除「${node.title}」吗？该操作不可撤销。`)) return;
+    const removesActive = containsNode(node, activeId);
     try {
       await remove(node.id);
+      if (removesActive) onNavigateHome();
     } catch {
       // Keep the node; the next reload will reconcile.
     }

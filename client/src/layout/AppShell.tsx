@@ -12,7 +12,11 @@ export function AppShell() {
 
   return (
     <div className="app-shell">
-      <Sidebar activeId={activeId} onSelect={(id) => navigate(`/doc/${id}`)} />
+      <Sidebar
+        activeId={activeId}
+        onSelect={(id) => navigate(`/doc/${id}`)}
+        onNavigateHome={() => navigate('/')}
+      />
       <div className="app-body">
         <header className="app-topbar" />
         <div className="app-content">
