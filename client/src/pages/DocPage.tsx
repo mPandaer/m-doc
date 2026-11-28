@@ -263,6 +263,7 @@ export function DocPage() {
       <div className="doc-editor-host" ref={editorHostRef}>
         <Editor
           key={editorKey}
+          nodeId={id}
           content={docJson}
           onChange={handleEditorChange}
           onSave={flushNow}

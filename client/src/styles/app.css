@@ -584,3 +584,30 @@ body {
   color: var(--green-600);
 }
 
+
+.slash-menu {
+  min-width: 160px;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+.slash-menu-item {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.slash-menu-item:hover,
+.slash-menu-item.is-selected {
+  background: var(--hover-bg);
+}

@@ -20,6 +20,7 @@
     "@fastify/compress": "^9.3.0",
     "@fastify/multipart": "^10.1.9",
     "@fastify/static": "^11.0.0",
+    "@tiptap/core": "^3.35.0",
     "@tiptap/extension-image": "^3.35.0",
     "@tiptap/extension-link": "^3.35.0",
     "@tiptap/extension-placeholder": "^3.35.0",

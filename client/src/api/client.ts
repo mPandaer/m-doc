@@ -95,5 +95,13 @@ export const api = {
       body,
     });
   },
-  // board, asset, search, and export methods are added by their tasks
+  uploadAsset: (nodeId: string, file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return request<{ id: string; url: string }>(`/api/nodes/${nodeId}/assets`, {
+      method: 'POST',
+      body: form,
+    });
+  },
+  // board, search, and export methods are added by their tasks
 };
