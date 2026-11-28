@@ -24,7 +24,9 @@ function errorMessage(error: unknown): string {
 }
 
 async function main(): Promise<void> {
-  const apply = process.argv.slice(2).includes('--apply');
+  const args = process.argv.slice(2);
+  const apply = args.includes('--apply');
+  const force = args.includes('--force');
 
   let config: Config;
   try {
@@ -50,10 +52,19 @@ async function main(): Promise<void> {
       db,
       storage: new LocalStorage(config.dataDir),
       apply,
+      force,
     });
+    if (report.malformed.length > 0) {
+      console.error(
+        `警告：${report.malformed.length} 个文档内容无法解析（${report.malformed.join('、')}），本次扫描不完整。`
+      );
+      if (!apply) {
+        console.error('请修复这些文档或先备份数据；--apply 默认会拒绝执行（可加 --force 强制）。');
+      }
+    }
     console.log(JSON.stringify(report, null, 2));
     if (apply) {
-      console.error('清理完成。');
+      console.error(force && report.malformed.length > 0 ? '清理完成（已强制忽略不完整扫描）。' : '清理完成。');
     } else {
       console.error('以上为预演清单，未删除任何数据。确认后使用 --apply 执行删除。');
     }
