@@ -44,10 +44,12 @@ export function TitleInput({ value, onCommit }: TitleInputProps) {
         void commit();
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          event.currentTarget.blur();
-        }
+        if (event.key !== 'Enter') return;
+        // Enter confirms an IME candidate while composing; keyCode 229 covers
+        // browsers/environments that report the composition key that way.
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        event.preventDefault();
+        event.currentTarget.blur();
       }}
     />
   );
