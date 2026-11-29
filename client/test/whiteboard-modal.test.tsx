@@ -121,3 +121,33 @@ it('discards unsaved changes and closes on 放弃修改', async () => {
   await userEvent.click(screen.getByRole('button', { name: '放弃修改' }));
   expect(onClose).toHaveBeenCalled();
 });
+
+it('clears a failed-close banner after a later background save succeeds', async () => {
+  vi.mocked(api.updateBoard).mockRejectedValueOnce(new Error('network'));
+  const onClose = renderModal();
+  await screen.findByTestId('excalidraw-stub');
+
+  await userEvent.click(screen.getByRole('button', { name: '关闭白板' }));
+  expect(await screen.findByText('白板保存失败，请重试')).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
+
+  // A later edit schedules a background save; the mock now succeeds.
+  await userEvent.click(screen.getByRole('button', { name: '触发文件' }));
+  await waitFor(() => expect(screen.queryByText('白板保存失败，请重试')).toBeNull(), {
+    timeout: 2000,
+  });
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+it('keeps the modal open when retry fails again', async () => {
+  vi.mocked(api.updateBoard).mockRejectedValue(new Error('network'));
+  const onClose = renderModal();
+  await screen.findByTestId('excalidraw-stub');
+
+  await userEvent.click(screen.getByRole('button', { name: '关闭白板' }));
+  await screen.findByText('白板保存失败，请重试');
+  await userEvent.click(screen.getByRole('button', { name: '重试' }));
+
+  expect(await screen.findByText('白板保存失败，请重试')).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
+});

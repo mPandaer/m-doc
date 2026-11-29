@@ -238,7 +238,12 @@ export function WhiteboardModal({ boardId, name, onClose, onRenamed }: Whiteboar
     if (saveTimerRef.current !== null) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => {
       saveTimerRef.current = null;
-      void flushScene().catch(() => setSaveError('白板保存失败，请重试'));
+      void flushScene()
+        .then(() => {
+          setSaveError(null);
+          setCloseFailed(false);
+        })
+        .catch(() => setSaveError('白板保存失败，请重试'));
     }, SAVE_DELAY_MS);
   }, [flushScene]);
 
@@ -288,6 +293,8 @@ export function WhiteboardModal({ boardId, name, onClose, onRenamed }: Whiteboar
       setSaveError('白板保存失败，请重试');
       return;
     }
+    setSaveError(null);
+    setCloseFailed(false);
     try {
       await saveThumbnail();
     } catch {
