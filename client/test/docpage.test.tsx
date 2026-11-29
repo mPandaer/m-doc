@@ -233,7 +233,9 @@ it('keeps the newest content and advanced base when an edit lands during a save'
     const draft = await store.get('a');
     expect(JSON.stringify(draft?.content)).toContain('Y');
     expect(draft?.baseUpdatedAt).toBe(100);
-  }, { timeout: 2000 });
+    // The follow-up save is debounced 800ms; this must pass before it can
+    // write the draft itself, so it pins the success-time rewrite.
+  }, { timeout: 600 });
 });
 
 it('still saves when the draft store write fails', async () => {
