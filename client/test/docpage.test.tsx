@@ -154,3 +154,101 @@ it('ignores a draft that is older than the server content', async () => {
   expect(await screen.findByText('服务端E')).toBeTruthy();
   expect(screen.queryByText('草稿E')).toBeNull();
 });
+
+function renderDoc(id: string) {
+  return render(
+    <MemoryRouter initialEntries={[`/doc/${id}`]}>
+      <Routes>
+        <Route path="/doc/:id" element={<DocRoute />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+it('writes the draft once per save, not on every keystroke', async () => {
+  const user = userEvent.setup({ delay: null });
+  const store = await draftStore;
+  await store.clear('a');
+  const putSpy = vi.spyOn(store, 'put');
+
+  renderDoc('a');
+  expect(await screen.findByText('内容A')).toBeTruthy();
+  const editable = document.querySelector('.tiptap') as HTMLElement;
+  await user.click(editable);
+  await user.type(editable, 'X');
+
+  // The debounce has not fired yet: no draft write should have happened.
+  expect(putSpy).not.toHaveBeenCalled();
+  await waitFor(() => expect(putSpy).toHaveBeenCalledTimes(1), { timeout: 2000 });
+});
+
+it('clears the draft after a successful save with no newer edit', async () => {
+  const user = userEvent.setup({ delay: null });
+  const store = await draftStore;
+  await store.clear('a');
+
+  renderDoc('a');
+  expect(await screen.findByText('内容A')).toBeTruthy();
+  await user.click(document.querySelector('.tiptap') as HTMLElement);
+  await user.type(document.querySelector('.tiptap') as HTMLElement, 'X');
+
+  await waitFor(async () => {
+    expect(await store.get('a')).toBeNull();
+  }, { timeout: 2000 });
+});
+
+it('keeps the newest content and advanced base when an edit lands during a save', async () => {
+  const user = userEvent.setup({ delay: null });
+  const store = await draftStore;
+  await store.clear('a');
+
+  let putCount = 0;
+  let resolvePut: ((value: Response) => void) | undefined;
+  fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+    if (url === '/api/nodes/a' && (!init || !init.method)) {
+      return Promise.resolve(jsonResponse(docNode('a', '内容A')));
+    }
+    if (url === '/api/nodes/a/content' && init?.method === 'PUT') {
+      putCount += 1;
+      if (putCount === 1) {
+        return new Promise<Response>((resolve) => { resolvePut = resolve; });
+      }
+      // Later saves fail so they cannot clear the draft the first save rewrote.
+      return Promise.reject(new Error('network'));
+    }
+    return Promise.resolve(jsonResponse({ updatedAt: 99 }));
+  });
+
+  renderDoc('a');
+  expect(await screen.findByText('内容A')).toBeTruthy();
+  const editable = document.querySelector('.tiptap') as HTMLElement;
+  await user.click(editable);
+  await user.type(editable, 'X');
+
+  await waitFor(() => expect(resolvePut).toBeTruthy(), { timeout: 2000 });
+  await user.type(editable, 'Y');
+  resolvePut!(jsonResponse({ updatedAt: 100 }));
+
+  await waitFor(async () => {
+    const draft = await store.get('a');
+    expect(JSON.stringify(draft?.content)).toContain('Y');
+    expect(draft?.baseUpdatedAt).toBe(100);
+  }, { timeout: 2000 });
+});
+
+it('still saves when the draft store write fails', async () => {
+  const user = userEvent.setup({ delay: null });
+  const store = await draftStore;
+  vi.spyOn(store, 'put').mockRejectedValueOnce(new Error('idb down'));
+
+  renderDoc('a');
+  expect(await screen.findByText('内容A')).toBeTruthy();
+  const editable = document.querySelector('.tiptap') as HTMLElement;
+  await user.click(editable);
+  await user.type(editable, 'X');
+
+  await waitFor(() => {
+    expect(putBodies('/api/nodes/a/content')).toHaveLength(1);
+  }, { timeout: 2000 });
+  expect(putBodies('/api/nodes/a/content')[0]).toContain('"text":"X"');
+});

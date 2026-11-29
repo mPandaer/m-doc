@@ -135,6 +135,22 @@ export function DocPage() {
   const saveContent = useCallback(
     async (doc: TiptapDoc, saveOptions?: SaveOptions) => {
       if (!id) return;
+      // The draft follows the save cycle: one write before the real request, so
+      // a crash mid-save still leaves the newest snapshot on disk. Keepalive
+      // calls are already paired with an immediate draft write on beforeunload.
+      if (!saveOptions?.keepalive) {
+        try {
+          const store = await draftStore;
+          await store.put({
+            nodeId: id,
+            content: doc,
+            baseUpdatedAt: currentUpdatedAtRef.current,
+            savedAt: Date.now(),
+          });
+        } catch {
+          // Draft persistence is best-effort; the save must still proceed.
+        }
+      }
       try {
         const { updatedAt } = await api.saveContent(
           id,
@@ -144,19 +160,23 @@ export function DocPage() {
         );
         currentUpdatedAtRef.current = updatedAt;
         conflictUpdatedAtRef.current = null;
-        // Only drop the draft if no newer edit arrived while this save was in
-        // flight; otherwise the debounced save for that edit still owes a write.
-        if (latestDocRef.current === doc) {
-          try {
-            const store = await draftStore;
-            // Re-check after the await: a keystroke may have landed meanwhile.
-            if (latestDocRef.current === doc) {
-              dirtyRef.current = false;
-              await store.clear(id);
-            }
-          } catch {
-            // A failed clear leaves a harmless stale draft; restore compares bases.
+        try {
+          const store = await draftStore;
+          if (latestDocRef.current === doc) {
+            dirtyRef.current = false;
+            await store.clear(id);
+          } else {
+            // A newer edit landed while this save was in flight: rewrite the
+            // draft against the advanced version so reload restores it.
+            await store.put({
+              nodeId: id,
+              content: latestDocRef.current,
+              baseUpdatedAt: updatedAt,
+              savedAt: Date.now(),
+            });
           }
+        } catch {
+          // A failed clear/rewrite leaves a comparable draft; the next load decides.
         }
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) {
@@ -283,9 +303,8 @@ export function DocPage() {
       dirtyRef.current = true;
       setDocJson(doc);
       schedule(doc);
-      persistDraft();
     },
-    [schedule, persistDraft],
+    [schedule],
   );
 
   // Outline: headings come from the JSON; scroll targets come from the editor DOM.
